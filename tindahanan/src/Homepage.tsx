@@ -1,11 +1,8 @@
-import { useState, useMemo } from "react"
+import { useState } from "react"
 import { Link } from "react-router"
-import { stores } from "./Client"
-import type { Store } from "./types"
 
 function HomePage() {
   const [searchTerm, setSearchTerm] = useState("")
-  const [selectedCity, setSelectedCity] = useState("All")
 
   // Extract unique cities from active stores for quick discovery
 
