@@ -18,7 +18,10 @@ function StorePage() {
   const [searchQuery, setSearchQuery] = useState<string>("")
   const [cart, setCart] = useState<CartItem[]>([])
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false)
+  const [isOrderSummaryOpen, setIsOrderSummaryOpen] = useState<boolean>(false)
   const [isInfoOpen, setIsInfoOpen] = useState<boolean>(false)
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
+  const [selectedQuantity, setSelectedQuantity] = useState<number>(1)
 
   // Checkout Form State
   const [customerName, setCustomerName] = useState("")
@@ -29,6 +32,7 @@ function StorePage() {
   const [paymentMethod, setPaymentMethod] =
     useState<StorePayment["method"]>("gcash")
   const [copiedOrder, setCopiedOrder] = useState(false)
+  const [sendError, setSendError] = useState("")
 
   // Derive categories from explicit store.categories OR fallback to unique product categories
   const categories = useMemo(() => {
@@ -72,16 +76,24 @@ function StorePage() {
   const getItemQuantity = (productId: string) =>
     cart.find((item) => item.product.id === productId)?.quantity ?? 0
 
-  const addToCart = (product: Product) => {
-    if (product.status === "soldout" || store?.status !== "active") return
+  const addToCart = (product: Product, quantity: number = 1) => {
+    if (
+      product.status === "soldout" ||
+      product.stock === 0 ||
+      store?.status !== "active" ||
+      quantity < 1
+    ) return
+
     setCart((prev) => {
       const existing = prev.find((i) => i.product.id === product.id)
       if (existing) {
         return prev.map((i) =>
-          i.product.id === product.id ? { ...i, quantity: i.quantity + 1 } : i
+          i.product.id === product.id
+            ? { ...i, quantity: i.quantity + quantity }
+            : i
         )
       }
-      return [...prev, { product, quantity: 1 }]
+      return [...prev, { product, quantity }]
     })
   }
 
@@ -147,28 +159,35 @@ function StorePage() {
   }
 
   const handleSendOrder = async () => {
-    if (!store) return
-    const message = buildMessengerText()
-
-    // Copy to clipboard so customer can easily paste if m.me strips ?text=
-    try {
-      await navigator.clipboard.writeText(message)
-      setCopiedOrder(true)
-      setTimeout(() => setCopiedOrder(false), 3000)
-    } catch {
-      // Fallback if clipboard permission denied
-    }
+    if (!store || cart.length === 0 || !customerName.trim()) return
+    if (deliveryMethod !== "pickup" && !deliveryAddress.trim()) return
 
     const primaryContact =
       store.contacts.find((c) => c.isPrimary) || store.contacts[0]
     const baseUrl = store.messengerUrl || primaryContact?.url
 
-    if (baseUrl) {
-      const separator = baseUrl.includes("?") ? "&" : "?"
-      const targetUrl = `${baseUrl}${separator}text=${encodeURIComponent(
-        message
-      )}`
-      window.open(targetUrl, "_blank", "noopener,noreferrer")
+    if (!baseUrl) {
+      setSendError("This store has not configured a Messenger contact yet.")
+      return
+    }
+
+    const message = buildMessengerText()
+    const separator = baseUrl.includes("?") ? "&" : "?"
+    const targetUrl = `${baseUrl}${separator}text=${encodeURIComponent(message)}`
+
+    // Open Messenger before awaiting clipboard access to avoid popup blockers.
+    window.open(targetUrl, "_blank", "noopener,noreferrer")
+    setSendError("")
+    setIsOrderSummaryOpen(false)
+    setIsCartOpen(false)
+
+    try {
+      await navigator.clipboard.writeText(message)
+      setCopiedOrder(true)
+      window.setTimeout(() => setCopiedOrder(false), 5000)
+    } catch {
+      // The Messenger link still opens; the customer can copy the order manually if needed.
+      setCopiedOrder(false)
     }
   }
 
@@ -453,8 +472,23 @@ function StorePage() {
               return (
                 <div
                   key={product.id}
+                  role="button"
+                  tabIndex={isSoldOut || isStoreClosed ? -1 : 0}
+                  aria-label={`View ${product.name} details`}
+                  onClick={() => {
+                    if (isSoldOut || isStoreClosed) return
+                    setSelectedProduct(product)
+                    setSelectedQuantity(1)
+                  }}
+                  onKeyDown={(e) => {
+                    if ((e.key === "Enter" || e.key === " ") && !isSoldOut && !isStoreClosed) {
+                      e.preventDefault()
+                      setSelectedProduct(product)
+                      setSelectedQuantity(1)
+                    }
+                  }}
                   className={`bg-white rounded-2xl border border-stone-200/80 p-3.5 flex gap-3.5 transition ${
-                    isSoldOut ? "opacity-60" : "hover:shadow-sm"
+                    isSoldOut ? "opacity-60" : "hover:shadow-md cursor-pointer active:scale-[0.99]"
                   }`}
                 >
                   {/* Product Image */}
@@ -526,7 +560,10 @@ function StorePage() {
                         <div>
                           {qty === 0 ? (
                             <button
-                              onClick={() => addToCart(product)}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                addToCart(product)
+                              }}
                               style={{ backgroundColor: brandColor }}
                               className="text-white text-xs font-bold px-3.5 py-1.5 rounded-xl shadow-sm active:scale-95 transition"
                             >
@@ -535,7 +572,10 @@ function StorePage() {
                           ) : (
                             <div className="flex items-center gap-2 bg-stone-100 rounded-xl p-1">
                               <button
-                                onClick={() => updateQuantity(product.id, -1)}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  updateQuantity(product.id, -1)
+                                }}
                                 className="w-6 h-6 rounded-lg bg-white text-stone-700 font-bold text-sm shadow-sm flex items-center justify-center"
                               >
                                 −
@@ -544,7 +584,10 @@ function StorePage() {
                                 {qty}
                               </span>
                               <button
-                                onClick={() => updateQuantity(product.id, 1)}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  updateQuantity(product.id, 1)
+                                }}
                                 style={{ backgroundColor: brandColor }}
                                 className="w-6 h-6 rounded-lg text-white font-bold text-sm shadow-sm flex items-center justify-center"
                               >
@@ -563,7 +606,7 @@ function StorePage() {
         )}
       </main>
 
-      {/* 6. FLOATING BOTTOM CART BAR */}
+      {/* 5. FLOATING BOTTOM CART BAR */}
       {totalItems > 0 && (
         <div className="fixed bottom-4 inset-x-0 z-30 px-4">
           <div className="max-w-3xl mx-auto">
@@ -580,6 +623,138 @@ function StorePage() {
               </div>
               <span className="font-extrabold text-base">₱{subtotal} →</span>
             </button>
+          </div>
+        </div>
+      )}
+
+
+      {/* 6. SELECTED PRODUCT MODAL */}
+      {selectedProduct && (
+        <div
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setSelectedProduct(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${selectedProduct.name} details`}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full max-w-md rounded-3xl overflow-hidden shadow-2xl animate-in fade-in zoom-in duration-200"
+          >
+            {/* Product Image */}
+            <div className="relative h-60 sm:h-64 bg-stone-100">
+              {selectedProduct.image ? (
+                <img
+                  src={selectedProduct.image}
+                  alt={selectedProduct.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-6xl text-stone-300">
+                  🛍️
+                </div>
+              )}
+
+              <button
+                type="button"
+                aria-label="Close product details"
+                onClick={() => setSelectedProduct(null)}
+                className="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/90 backdrop-blur text-stone-800 flex items-center justify-center shadow-md hover:bg-white transition"
+              >
+                ✕
+              </button>
+
+              {selectedProduct.isBestSeller && (
+                <span className="absolute bottom-3 left-3 bg-amber-400 text-amber-950 text-[10px] font-extrabold px-2.5 py-1 rounded-lg">
+                  BEST SELLER
+                </span>
+              )}
+              {selectedProduct.isPromo && (
+                <span className="absolute bottom-3 right-3 bg-rose-500 text-white text-[10px] font-extrabold px-2.5 py-1 rounded-lg">
+                  PROMO
+                </span>
+              )}
+            </div>
+
+            {/* Product Details */}
+            <div className="p-5 space-y-5">
+              <div>
+                <p
+                  className="text-xs font-bold uppercase tracking-wider mb-1"
+                  style={{ color: brandColor }}
+                >
+                  {selectedProduct.category}
+                </p>
+                <h2 className="text-2xl font-extrabold text-stone-900">
+                  {selectedProduct.name}
+                </h2>
+                {selectedProduct.description && (
+                  <p className="text-sm text-stone-500 mt-2 leading-relaxed">
+                    {selectedProduct.description}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-2xl font-extrabold text-stone-900">
+                  ₱{selectedProduct.price}
+                </span>
+                {selectedProduct.originalPrice &&
+                  selectedProduct.originalPrice > selectedProduct.price && (
+                    <span className="text-sm text-stone-400 line-through">
+                      ₱{selectedProduct.originalPrice}
+                    </span>
+                  )}
+              </div>
+
+              {/* Quantity Selector */}
+              <div className="flex items-center justify-between border-t border-stone-100 pt-4">
+                <div>
+                  <p className="font-bold text-sm text-stone-800">Quantity</p>
+                  <p className="text-xs text-stone-400">Choose how many you want</p>
+                </div>
+                <div className="flex items-center gap-3 bg-stone-100 rounded-xl p-1.5">
+                  <button
+                    type="button"
+                    aria-label="Decrease quantity"
+                    onClick={() => setSelectedQuantity((prev) => Math.max(1, prev - 1))}
+                    disabled={selectedQuantity <= 1}
+                    className="w-8 h-8 rounded-lg bg-white text-stone-700 font-bold shadow-sm disabled:opacity-40"
+                  >
+                    −
+                  </button>
+                  <span className="w-6 text-center font-bold text-sm tabular-nums">
+                    {selectedQuantity}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase quantity"
+                    onClick={() => setSelectedQuantity((prev) => prev + 1)}
+                    className="w-8 h-8 rounded-lg text-white font-bold shadow-sm"
+                    style={{ backgroundColor: brandColor }}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              {/* Add to Cart */}
+              <button
+                type="button"
+                onClick={() => {
+                  addToCart(selectedProduct, selectedQuantity)
+                  setSelectedProduct(null)
+                }}
+                style={{ backgroundColor: brandColor }}
+                className="w-full py-3.5 rounded-2xl text-white font-bold text-sm shadow-md hover:opacity-90 active:scale-[0.98] transition flex items-center justify-between px-5"
+              >
+                <span className="flex items-center gap-2">
+                  <span>🛒</span>
+                  Add to Cart
+                </span>
+                <span>₱{selectedProduct.price * selectedQuantity}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -808,22 +983,178 @@ function StorePage() {
               </div>
 
               <button
-                onClick={handleSendOrder}
-                disabled={!customerName.trim()}
+                type="button"
+                onClick={() => {
+                  setSendError("")
+                  setIsOrderSummaryOpen(true)
+                }}
+                disabled={cart.length === 0}
                 style={{ backgroundColor: brandColor }}
-                className="w-full py-3.5 rounded-2xl text-white font-bold text-sm shadow-md disabled:opacity-40 transition flex items-center justify-center gap-2"
+                className="w-full py-3.5 px-5 rounded-2xl text-white font-bold text-sm shadow-md hover:brightness-110 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center justify-between gap-3"
               >
-                <span>💬 Send Order via Messenger</span>
+                <span className="flex items-center gap-2">
+                  <span className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center text-lg">🧾</span>
+                  <span className="text-left">
+                    <span className="block">Review Order</span>
+                    <span className="block text-[10px] font-medium text-white/75">Check your details before sending</span>
+                  </span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <span>₱{grandTotal}</span>
+                  <span aria-hidden="true">→</span>
+                </span>
               </button>
+
+              {sendError && (
+                <p role="alert" className="text-center text-xs text-rose-600 font-medium">
+                  {sendError}
+                </p>
+              )}
 
               {copiedOrder && (
                 <p className="text-center text-[11px] text-emerald-700 font-medium">
-                  ✓ Order summary copied! Paste it in Messenger if it doesn&apos;t
-                  auto-fill.
+                  ✓ Order summary copied. Paste it in Messenger if it doesn&apos;t auto-fill.
                 </p>
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ORDER SUMMARY CONFIRMATION MODAL */}
+      {isOrderSummaryOpen && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setIsOrderSummaryOpen(false)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="order-summary-title"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full max-w-lg max-h-[92vh] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col"
+          >
+            <div className="px-5 py-4 border-b border-stone-100 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.18em] font-bold text-stone-400">Almost there</p>
+                <h2 id="order-summary-title" className="text-xl font-extrabold text-stone-900">Order Summary</h2>
+                <p className="text-xs text-stone-500">Please review your order before sending.</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close order summary"
+                onClick={() => setIsOrderSummaryOpen(false)}
+                className="w-9 h-9 rounded-full bg-stone-100 text-stone-600 hover:bg-stone-200 flex items-center justify-center font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-5 flex-1">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-sm text-stone-800">Items ({totalItems})</h3>
+                  <button
+                    type="button"
+                    onClick={() => setIsOrderSummaryOpen(false)}
+                    className="text-xs font-semibold underline underline-offset-2"
+                    style={{ color: brandColor }}
+                  >
+                    Edit order
+                  </button>
+                </div>
+                {cart.map((item) => (
+                  <div key={item.product.id} className="flex items-start gap-3 py-2 border-b border-stone-100 last:border-0">
+                    <div className="w-12 h-12 rounded-xl bg-stone-100 overflow-hidden shrink-0">
+                      {item.product.image ? (
+                        <img src={item.product.image} alt={item.product.name} className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center">🛍️</div>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-sm text-stone-900">{item.product.name}</p>
+                      <p className="text-xs text-stone-500">₱{item.product.price} × {item.quantity}</p>
+                      {item.note && <p className="text-xs text-stone-500 italic mt-0.5">Note: {item.note}</p>}
+                    </div>
+                    <p className="font-bold text-sm text-stone-900">₱{item.product.price * item.quantity}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-2xl bg-stone-50 p-4 space-y-2">
+                <h3 className="font-bold text-sm text-stone-800 mb-2">Customer & Fulfillment</h3>
+                <div className="flex justify-between gap-4 text-sm">
+                  <span className="text-stone-500">Name</span>
+                  <span className="font-semibold text-stone-900 text-right">{customerName || "Not provided"}</span>
+                </div>
+                {customerPhone && (
+                  <div className="flex justify-between gap-4 text-sm">
+                    <span className="text-stone-500">Mobile</span>
+                    <span className="font-semibold text-stone-900 text-right">{customerPhone}</span>
+                  </div>
+                )}
+                <div className="flex justify-between gap-4 text-sm">
+                  <span className="text-stone-500">Method</span>
+                  <span className="font-semibold text-stone-900 capitalize">{deliveryMethod}</span>
+                </div>
+                {deliveryMethod !== "pickup" && deliveryAddress && (
+                  <div className="flex justify-between gap-4 text-sm">
+                    <span className="text-stone-500">Address</span>
+                    <span className="font-semibold text-stone-900 text-right max-w-[65%]">{deliveryAddress}</span>
+                  </div>
+                )}
+                <div className="flex justify-between gap-4 text-sm">
+                  <span className="text-stone-500">Payment</span>
+                  <span className="font-semibold text-stone-900 uppercase">{paymentMethod}</span>
+                </div>
+                {orderNote && (
+                  <div className="pt-2 border-t border-stone-200">
+                    <p className="text-xs text-stone-500">Order note</p>
+                    <p className="text-sm text-stone-800">{orderNote}</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2 border-t border-stone-100 pt-4">
+                <div className="flex justify-between text-sm text-stone-600">
+                  <span>Subtotal</span><span>₱{subtotal}</span>
+                </div>
+                {deliveryMethod !== "pickup" && (
+                  <div className="flex justify-between text-sm text-stone-600">
+                    <span>Delivery fee</span><span>{deliveryFee > 0 ? `₱${deliveryFee}` : "To be confirmed"}</span>
+                  </div>
+                )}
+                <div className="flex justify-between items-center text-lg font-extrabold text-stone-900 pt-2 border-t border-dashed border-stone-200">
+                  <span>Total</span><span>₱{grandTotal}{deliveryMethod !== "pickup" && deliveryFee === 0 ? " + delivery fee" : ""}</span>
+                </div>
+              </div>
+
+              {(!customerName.trim() || (deliveryMethod !== "pickup" && !deliveryAddress.trim())) && (
+                <div role="alert" className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800">
+                  {!customerName.trim() && <p>• Please enter your name in the checkout form.</p>}
+                  {deliveryMethod !== "pickup" && !deliveryAddress.trim() && <p>• Please enter your complete delivery address in the checkout form.</p>}
+                  <p className="mt-1">Close this summary and complete the required details before sending.</p>
+                </div>
+              )}
+              {sendError && <p role="alert" className="text-xs text-rose-600">{sendError}</p>}
+            </div>
+
+            <div className="p-5 border-t border-stone-100 bg-stone-50 space-y-3">
+              <button
+                type="button"
+                onClick={handleSendOrder}
+                disabled={!customerName.trim() || cart.length === 0 || (deliveryMethod !== "pickup" && !deliveryAddress.trim())}
+                style={{ backgroundColor: brandColor }}
+                className="w-full py-3.5 px-5 rounded-2xl text-white font-bold text-sm shadow-md hover:brightness-110 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center justify-center gap-3"
+              >
+                <span className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center text-lg">💬</span>
+                <span>Confirm & Send via Messenger</span>
+                <span aria-hidden="true">→</span>
+              </button>
+              <p className="text-center text-[10px] text-stone-400">Your order details will be prepared in a Messenger conversation with this store.</p>
+            </div>
+          </section>
         </div>
       )}
     </div>
