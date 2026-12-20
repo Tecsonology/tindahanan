@@ -20,9 +20,9 @@ export const stores: Record<string, Store> = {
     createdAt: "2026-12-10T00:00:00Z",
     updatedAt: "2026-12-10T00:00:00Z",
     contacts: [
-      { channel: "messenger", url: "https://m.me/killjhon.tecson", isPrimary: true }
+      { channel: "messenger", url: "https://m.me/810932792096628", isPrimary: true }
     ],
-    messengerUrl: "https://m.me/killjhon.tecson",
+    messengerUrl: "https://m.me/810932792096628",
     payments: [
       { method: "gcash", accountName: "TeaLuxe", accountNumber: "0917-XXX-XXXX" },
       { method: "cash"}
@@ -44,6 +44,7 @@ export const stores: Record<string, Store> = {
         name: "Strawberry Fruit Soda",
         description: "Refreshing strawberry soda drink",
         price: 20,
+        image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRyc10wPLTyOt06nj-VFwitLHBLflgZN5g4lQvyBkalp9QcN2k9VRvmdc4&s=10",
         size: [
           { sizeName: "8oz", price: 20 },
           { sizeName: "12oz", price: 30 },
@@ -60,6 +61,7 @@ export const stores: Record<string, Store> = {
         name: "Blueberry Fruit Soda",
         description: "Refreshing blueberry soda drink",
         price: 20,
+        image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRyc10wPLTyOt06nj-VFwitLHBLflgZN5g4lQvyBkalp9QcN2k9VRvmdc4&s=10",
         size: [
           { sizeName: "8oz", price: 20 },
           { sizeName: "12oz", price: 30 },
@@ -76,6 +78,7 @@ export const stores: Record<string, Store> = {
         name: "Green Apple Fruit Soda",
         description: "Refreshing green apple soda drink",
         price: 20,
+        image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRyc10wPLTyOt06nj-VFwitLHBLflgZN5g4lQvyBkalp9QcN2k9VRvmdc4&s=10",
         size: [
           { sizeName: "8oz", price: 20 },
           { sizeName: "12oz", price: 30 },
@@ -91,6 +94,7 @@ export const stores: Record<string, Store> = {
         id: "prod-fs-mango",
         name: "Mango Fruit Soda",
         description: "Refreshing mango soda drink",
+        image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRyc10wPLTyOt06nj-VFwitLHBLflgZN5g4lQvyBkalp9QcN2k9VRvmdc4&s=10",
         price: 20,
         size: [
           { sizeName: "8oz", price: 20 },
@@ -108,6 +112,7 @@ export const stores: Record<string, Store> = {
         name: "Lychee Fruit Soda",
         description: "Refreshing lychee soda drink",
         price: 20,
+        image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRyc10wPLTyOt06nj-VFwitLHBLflgZN5g4lQvyBkalp9QcN2k9VRvmdc4&s=10",
         size: [
           { sizeName: "8oz", price: 20 },
           { sizeName: "12oz", price: 30 },
@@ -124,6 +129,7 @@ export const stores: Record<string, Store> = {
         name: "Blue Lemonade Fruit Soda",
         description: "Refreshing blue lemonade soda drink",
         price: 20,
+        image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRyc10wPLTyOt06nj-VFwitLHBLflgZN5g4lQvyBkalp9QcN2k9VRvmdc4&s=10",
         size: [
           { sizeName: "8oz", price: 20 },
           { sizeName: "12oz", price: 30 },
@@ -140,6 +146,7 @@ export const stores: Record<string, Store> = {
         name: "Watermelon Fruit Soda",
         description: "Refreshing watermelon soda drink",
         price: 20,
+        image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRyc10wPLTyOt06nj-VFwitLHBLflgZN5g4lQvyBkalp9QcN2k9VRvmdc4&s=10",
         size: [
           { sizeName: "8oz", price: 20 },
           { sizeName: "12oz", price: 30 },

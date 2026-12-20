@@ -25,28 +25,42 @@ function StorePage() {
   const [cart, setCart] = useState<CartItem[]>([]);
 
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [isOrderSummaryOpen, setIsOrderSummaryOpen] = useState(false);
   const [isInfoOpen, setIsInfoOpen] = useState(false);
 
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [selectedSize, setSelectedSize] = useState<Sizes | null>(null);
+  const [selectedProduct, setSelectedProduct] =
+    useState<Product | null>(null);
+
+  const [selectedSize, setSelectedSize] =
+    useState<Sizes | null>(null);
+
   const [selectedQuantity, setSelectedQuantity] = useState(1);
 
-  // Checkout
+  // CHECKOUT STEPS
+  const [checkoutStep, setCheckoutStep] = useState(1);
+
+  // CUSTOMER DETAILS
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+
+  // DELIVERY
   const [deliveryMethod, setDeliveryMethod] =
     useState<DeliveryMethod>("pickup");
-  const [deliveryAddress, setDeliveryAddress] = useState("");
-  const [orderNote, setOrderNote] = useState("");
 
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+
+  // PAYMENT
   const [paymentMethod, setPaymentMethod] =
     useState<StorePayment["method"]>("gcash");
+
+  const [orderNote, setOrderNote] = useState("");
 
   const [sendError, setSendError] = useState("");
   const [copiedOrder, setCopiedOrder] = useState(false);
 
-  // Automatically initialize checkout defaults when store changes.
+  // ============================================
+  // INITIALIZE CHECKOUT DEFAULTS
+  // ============================================
+
   useEffect(() => {
     if (!store) return;
 
@@ -66,7 +80,6 @@ function StorePage() {
     size?: Sizes | null
   ) => size?.price ?? product.price;
 
-  // Each variation has its own cart entry.
   const getCartKey = (
     productId: string,
     size?: Sizes | null
@@ -82,7 +95,10 @@ function StorePage() {
       return Infinity;
     }
 
-    return Math.max(0, product.stock - getProductQuantity(product.id));
+    return Math.max(
+      0,
+      product.stock - getProductQuantity(product.id)
+    );
   };
 
   // ============================================
@@ -183,8 +199,7 @@ function StorePage() {
 
     setCart((previous) => {
       const existing = previous.find(
-        (item) =>
-          getCartKey(item.product.id, item.size) === key
+        (item) => getCartKey(item.product.id, item.size) === key
       );
 
       if (existing) {
@@ -218,9 +233,7 @@ function StorePage() {
     setCart((previous) =>
       previous
         .map((item) => {
-          if (
-            getCartKey(item.product.id, item.size) !== key
-          ) {
+          if (getCartKey(item.product.id, item.size) !== key) {
             return item;
           }
 
@@ -265,8 +278,7 @@ function StorePage() {
   const subtotal = cart.reduce(
     (sum, item) =>
       sum +
-      getProductPrice(item.product, item.size) *
-        item.quantity,
+      getProductPrice(item.product, item.size) * item.quantity,
     0
   );
 
@@ -309,6 +321,56 @@ function StorePage() {
     );
 
     closeProductModal();
+  };
+
+  // ============================================
+  // CHECKOUT NAVIGATION
+  // ============================================
+
+  const openCheckout = () => {
+    setCheckoutStep(1);
+    setSendError("");
+    setIsCartOpen(true);
+  };
+
+  const closeCheckout = () => {
+    setIsCartOpen(false);
+    setCheckoutStep(1);
+    setSendError("");
+  };
+
+  const nextCheckoutStep = () => {
+    setSendError("");
+
+    if (checkoutStep === 1 && cart.length === 0) {
+      setSendError("Please add at least one item.");
+      return;
+    }
+
+    if (checkoutStep === 2 && !customerName.trim()) {
+      setSendError("Please enter your name.");
+      return;
+    }
+
+    if (
+      checkoutStep === 3 &&
+      deliveryMethod !== "pickup" &&
+      !deliveryAddress.trim()
+    ) {
+      setSendError("Please enter your complete delivery address.");
+      return;
+    }
+
+    setCheckoutStep((previous) =>
+      Math.min(previous + 1, 5)
+    );
+  };
+
+  const previousCheckoutStep = () => {
+    setSendError("");
+    setCheckoutStep((previous) =>
+      Math.max(previous - 1, 1)
+    );
   };
 
   // ============================================
@@ -366,6 +428,8 @@ function StorePage() {
 
       `💳 Payment: ${paymentMethod.toUpperCase()}`,
       orderNote ? `📝 Note: ${orderNote}` : null,
+
+      `#Tindahanan - ${slug?.toUpperCase()}`
     ].filter(Boolean);
 
     return lines.join("\n");
@@ -380,6 +444,7 @@ function StorePage() {
 
     if (!customerName.trim()) {
       setSendError("Please enter your name.");
+      setCheckoutStep(2);
       return;
     }
 
@@ -388,11 +453,13 @@ function StorePage() {
       !deliveryAddress.trim()
     ) {
       setSendError("Please enter your complete delivery address.");
+      setCheckoutStep(3);
       return;
     }
 
     if (!store.deliveryMethods.includes(deliveryMethod)) {
       setSendError("Please select a valid delivery method.");
+      setCheckoutStep(3);
       return;
     }
 
@@ -402,10 +469,10 @@ function StorePage() {
       )
     ) {
       setSendError("Please select a valid payment method.");
+      setCheckoutStep(4);
       return;
     }
 
-    // Validate stock again before sending.
     const hasInvalidStock = cart.some((item) => {
       if (
         item.product.stock === undefined ||
@@ -414,12 +481,15 @@ function StorePage() {
         return false;
       }
 
-      return getProductQuantity(item.product.id) >
-        item.product.stock;
+      return (
+        getProductQuantity(item.product.id) >
+        item.product.stock
+      );
     });
 
     if (hasInvalidStock) {
       setSendError("Some items exceed the available stock.");
+      setCheckoutStep(1);
       return;
     }
 
@@ -443,7 +513,6 @@ function StorePage() {
     const targetUrl =
       `${baseUrl}${separator}text=${encodeURIComponent(message)}`;
 
-    // Open Messenger immediately to avoid popup blockers.
     window.open(
       targetUrl,
       "_blank",
@@ -451,7 +520,6 @@ function StorePage() {
     );
 
     setSendError("");
-    setIsOrderSummaryOpen(false);
     setIsCartOpen(false);
 
     try {
@@ -538,15 +606,13 @@ function StorePage() {
       {/* STORE HEADER */}
       <div className="max-w-3xl mx-auto px-4 -mt-12 relative z-10">
         <div className="bg-white rounded-2xl shadow-sm border border-stone-200/80 p-4 sm:p-6">
-
           <div className="flex items-start gap-4">
-
             <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-stone-100 border-4 border-white shadow-md overflow-hidden shrink-0 flex items-center justify-center text-2xl font-bold text-stone-400">
               {store.logo ? (
                 <img
                   src={store.logo}
                   alt={store.name}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover bg-black"
                 />
               ) : (
                 store.name.slice(0, 2).toUpperCase()
@@ -600,7 +666,6 @@ function StorePage() {
           {/* STORE INFORMATION */}
           {isInfoOpen && (
             <div className="mt-4 pt-4 border-t border-stone-100 grid sm:grid-cols-2 gap-4 text-xs text-stone-600">
-
               <div>
                 <p className="font-semibold text-stone-800 mb-1">
                   Location & Delivery
@@ -690,7 +755,6 @@ function StorePage() {
       {/* SEARCH & CATEGORY FILTER */}
       <div className="sticky top-0 z-20 bg-stone-50/95 backdrop-blur-md border-b border-stone-200/80 mt-5">
         <div className="max-w-3xl mx-auto px-4 py-3 space-y-3">
-
           <div className="relative">
             <input
               type="text"
@@ -728,7 +792,9 @@ function StorePage() {
                   : "bg-white text-stone-600 border border-stone-200"
               }`}
             >
-              All ({store.products.filter((p) => p.status !== "hidden").length})
+              All (
+              {store.products.filter((p) => p.status !== "hidden").length}
+              )
             </button>
 
             {categories.map((category) => (
@@ -756,7 +822,6 @@ function StorePage() {
 
       {/* PRODUCT CATALOG */}
       <main className="max-w-3xl mx-auto px-4 mt-5">
-
         {filteredProducts.length === 0 ? (
           <div className="text-center py-12 bg-white rounded-2xl border border-stone-200">
             <p className="text-stone-500 text-sm">
@@ -765,7 +830,6 @@ function StorePage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-
             {filteredProducts.map((product) => {
               const qty = getProductQuantity(product.id);
 
@@ -773,8 +837,7 @@ function StorePage() {
                 product.status === "soldout" ||
                 product.stock === 0;
 
-              const hasSizes =
-                Boolean(product.size?.length);
+              const hasSizes = Boolean(product.size?.length);
 
               return (
                 <div
@@ -786,9 +849,7 @@ function StorePage() {
                       : "hover:shadow-md cursor-pointer active:scale-[0.99]"
                   }`}
                 >
-                  {/* IMAGE */}
                   <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl bg-stone-100 shrink-0 overflow-hidden">
-
                     {product.image ? (
                       <img
                         src={product.image}
@@ -824,9 +885,7 @@ function StorePage() {
                     )}
                   </div>
 
-                  {/* DETAILS */}
                   <div className="flex-1 min-w-0 flex flex-col justify-between">
-
                     <div>
                       <h3 className="font-bold text-stone-900 text-sm sm:text-base line-clamp-1">
                         {product.name}
@@ -848,13 +907,16 @@ function StorePage() {
                     <div className="flex items-center justify-between mt-3">
                       <div>
                         {hasSizes ? (
-                          <div>
-                            <span className="font-extrabold text-base">
-                              ₱{Math.min(...product.size!.map((s) => s.price))}
-                              {" – "}
-                              ₱{Math.max(...product.size!.map((s) => s.price))}
-                            </span>
-                          </div>
+                          <span className="font-extrabold text-base">
+                            ₱
+                            {Math.min(
+                              ...product.size!.map((s) => s.price)
+                            )}
+                            {" – "}₱
+                            {Math.max(
+                              ...product.size!.map((s) => s.price)
+                            )}
+                          </span>
                         ) : (
                           <div className="flex items-baseline gap-1.5">
                             <span className="font-extrabold text-base">
@@ -903,7 +965,7 @@ function StorePage() {
         <div className="fixed bottom-4 inset-x-0 z-30 px-4">
           <div className="max-w-3xl mx-auto">
             <button
-              onClick={() => setIsCartOpen(true)}
+              onClick={openCheckout}
               style={{ backgroundColor: brandColor }}
               className="w-full text-white rounded-2xl p-4 shadow-xl flex items-center justify-between"
             >
@@ -913,7 +975,7 @@ function StorePage() {
                 </span>
 
                 <span className="font-bold text-sm">
-                  View Order Summary
+                  View Your Order
                 </span>
               </div>
 
@@ -941,7 +1003,6 @@ function StorePage() {
             onClick={(e) => e.stopPropagation()}
             className="bg-white w-full max-w-md rounded-3xl overflow-hidden shadow-2xl"
           >
-
             <div className="relative h-60 sm:h-64 bg-stone-100">
               {selectedProduct.image ? (
                 <img
@@ -978,7 +1039,6 @@ function StorePage() {
             </div>
 
             <div className="p-5 space-y-5">
-
               <div>
                 <p
                   className="text-xs font-bold uppercase tracking-wider mb-1"
@@ -1064,9 +1124,7 @@ function StorePage() {
               {/* QUANTITY */}
               <div className="flex items-center justify-between border-t border-stone-100 pt-4">
                 <div>
-                  <p className="font-bold text-sm">
-                    Quantity
-                  </p>
+                  <p className="font-bold text-sm">Quantity</p>
 
                   <p className="text-xs text-stone-400">
                     {selectedProduct.stock == null
@@ -1127,12 +1185,12 @@ function StorePage() {
                 style={{ backgroundColor: brandColor }}
                 className="w-full py-3.5 rounded-2xl text-white font-bold text-sm shadow-md disabled:opacity-40 flex items-center justify-between px-5"
               >
-                <span className="flex items-center gap-2">
-                  🛒 Add to Cart
-                </span>
+                <span>🛒 Add to Cart</span>
 
                 <span>
-                  ₱{getProductPrice(selectedProduct, selectedSize) * selectedQuantity}
+                  ₱
+                  {getProductPrice(selectedProduct, selectedSize) *
+                    selectedQuantity}
                 </span>
               </button>
             </div>
@@ -1141,170 +1199,286 @@ function StorePage() {
       )}
 
       {/* ============================================
-          CART DRAWER
+          MULTI-STEP CHECKOUT MODAL
       ============================================ */}
 
       {isCartOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setIsCartOpen(false)}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={closeCheckout}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Checkout"
             onClick={(e) => e.stopPropagation()}
-            className="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
+            className="bg-white w-full max-w-lg max-h-[95vh] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col"
           >
-
             {/* HEADER */}
-            <div className="px-5 py-4 border-b border-stone-100 flex items-center justify-between">
-              <div>
-                <h2 className="font-extrabold text-lg">
-                  Your Order
-                </h2>
+            <div className="px-5 py-4 border-b border-stone-100">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-[10px] uppercase tracking-widest text-stone-400 font-bold">
+                    {store.name}
+                  </p>
 
-                <p className="text-xs text-stone-500">
-                  Direct order to {store.name}
-                </p>
+                  <h2 className="text-xl font-extrabold">
+                    {checkoutStep === 1 && "Your Cart"}
+                    {checkoutStep === 2 && "Customer Details"}
+                    {checkoutStep === 3 && "Delivery Method"}
+                    {checkoutStep === 4 && "Payment Method"}
+                    {checkoutStep === 5 && "Review Your Order"}
+                  </h2>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={closeCheckout}
+                  className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center"
+                >
+                  ✕
+                </button>
               </div>
 
-              <button
-                onClick={() => setIsCartOpen(false)}
-                className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center"
-              >
-                ✕
-              </button>
+              {/* PROGRESS */}
+              <div className="flex gap-1.5 mt-5">
+                {[1, 2, 3, 4, 5].map((step) => (
+                  <div
+                    key={step}
+                    className={`h-1.5 flex-1 rounded-full transition ${
+                      checkoutStep >= step
+                        ? "bg-stone-900"
+                        : "bg-stone-200"
+                    }`}
+                  />
+                ))}
+              </div>
+
+              <div className="flex justify-between mt-2">
+                <span className="text-[10px] text-stone-400">
+                  Step {checkoutStep} of 5
+                </span>
+
+                <span className="text-[10px] font-semibold text-stone-500">
+                  {Math.round((checkoutStep / 5) * 100)}% completed
+                </span>
+              </div>
             </div>
 
             {/* BODY */}
-            <div className="p-5 overflow-y-auto space-y-5 flex-1">
+            <div className="p-5 overflow-y-auto flex-1">
 
-              {/* CART ITEMS */}
-              <div className="space-y-3">
-                {cart.map((item) => {
-                  const price = getProductPrice(
-                    item.product,
-                    item.size
-                  );
+              {/* STEP 1: CART */}
+              {checkoutStep === 1 && (
+                <div className="space-y-4">
+                  <div>
+                    <h3 className="font-bold text-sm">
+                      Selected Products
+                    </h3>
 
-                  const key = getCartKey(
-                    item.product.id,
-                    item.size
-                  );
+                    <p className="text-xs text-stone-500 mt-1">
+                      Review your items and adjust quantities.
+                    </p>
+                  </div>
 
-                  return (
-                    <div
-                      key={key}
-                      className="bg-stone-50 rounded-xl p-3 space-y-2"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-
-                        <div className="flex-1 min-w-0">
-                          <p className="font-bold text-sm">
-                            {item.product.name}
-                          </p>
-
-                          {item.size && (
-                            <p className="text-xs text-stone-500">
-                              Size: {item.size.sizeName}
-                            </p>
-                          )}
-
-                          <p className="text-xs text-stone-500 mt-0.5">
-                            ₱{price} × {item.quantity} ={" "}
-                            <span className="font-semibold text-stone-800">
-                              ₱{price * item.quantity}
-                            </span>
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            onClick={() =>
-                              updateQuantity(
-                                item.product.id,
-                                item.size,
-                                -1
-                              )
-                            }
-                            className="w-7 h-7 rounded-lg bg-white border border-stone-200 font-bold"
-                          >
-                            −
-                          </button>
-
-                          <span className="text-xs font-bold w-4 text-center">
-                            {item.quantity}
-                          </span>
-
-                          <button
-                            onClick={() => {
-                              if (getAvailableStock(item.product) <= 0) {
-                                return;
-                              }
-
-                              updateQuantity(
-                                item.product.id,
-                                item.size,
-                                1
-                              );
-                            }}
-                            disabled={
-                              getAvailableStock(item.product) <= 0
-                            }
-                            className="w-7 h-7 rounded-lg bg-white border border-stone-200 font-bold disabled:opacity-40"
-                          >
-                            +
-                          </button>
-                        </div>
-                      </div>
-
-                      <input
-                        type="text"
-                        value={item.note ?? ""}
-                        onChange={(e) =>
-                          updateItemNote(
-                            item.product.id,
-                            item.size,
-                            e.target.value
-                          )
-                        }
-                        placeholder="Item note (e.g. Less sugar)..."
-                        className="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-1.5 focus:outline-none"
-                      />
+                  {cart.length === 0 ? (
+                    <div className="text-center py-10">
+                      <p className="text-4xl mb-3">🛒</p>
+                      <p className="font-bold">Your cart is empty</p>
+                      <p className="text-xs text-stone-500 mt-1">
+                        Add products before proceeding.
+                      </p>
                     </div>
-                  );
-                })}
-              </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {cart.map((item) => {
+                        const price = getProductPrice(
+                          item.product,
+                          item.size
+                        );
 
-              {/* CUSTOMER DETAILS */}
-              <div className="space-y-3 pt-2 border-t border-stone-100">
-                <h3 className="font-bold text-sm">
-                  Customer Details
-                </h3>
+                        const key = getCartKey(
+                          item.product.id,
+                          item.size
+                        );
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  <input
-                    type="text"
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="Your Name *"
-                    className="w-full text-sm border border-stone-200 rounded-xl px-3 py-2 focus:outline-none"
-                  />
+                        return (
+                          <div
+                            key={key}
+                            className="p-3 rounded-2xl border border-stone-200"
+                          >
+                            <div className="flex gap-3">
+                              <div className="w-16 h-16 rounded-xl bg-stone-100 overflow-hidden shrink-0">
+                                {item.product.image ? (
+                                  <img
+                                    src={item.product.image}
+                                    alt={item.product.name}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center">
+                                    🛍️
+                                  </div>
+                                )}
+                              </div>
 
-                  <input
-                    type="tel"
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="Mobile Number"
-                    className="w-full text-sm border border-stone-200 rounded-xl px-3 py-2 focus:outline-none"
-                  />
+                              <div className="flex-1 min-w-0">
+                                <p className="font-bold text-sm">
+                                  {item.product.name}
+                                </p>
+
+                                {item.size && (
+                                  <p className="text-xs text-stone-500">
+                                    {item.size.sizeName}
+                                  </p>
+                                )}
+
+                                <p className="text-xs font-semibold mt-1">
+                                  ₱{price * item.quantity}
+                                </p>
+
+                                <p className="text-[10px] text-stone-400">
+                                  ₱{price} each
+                                </p>
+                              </div>
+
+                              <div className="flex items-center gap-2 self-center">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateQuantity(
+                                      item.product.id,
+                                      item.size,
+                                      -1
+                                    )
+                                  }
+                                  className="w-7 h-7 rounded-lg bg-stone-100 font-bold"
+                                >
+                                  −
+                                </button>
+
+                                <span className="text-xs font-bold w-4 text-center">
+                                  {item.quantity}
+                                </span>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (
+                                      getAvailableStock(item.product) > 0
+                                    ) {
+                                      updateQuantity(
+                                        item.product.id,
+                                        item.size,
+                                        1
+                                      );
+                                    }
+                                  }}
+                                  disabled={
+                                    getAvailableStock(item.product) <= 0
+                                  }
+                                  className="w-7 h-7 rounded-lg bg-stone-100 font-bold disabled:opacity-40"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </div>
+
+                            <input
+                              type="text"
+                              value={item.note ?? ""}
+                              onChange={(e) =>
+                                updateItemNote(
+                                  item.product.id,
+                                  item.size,
+                                  e.target.value
+                                )
+                              }
+                              placeholder="Item note (e.g. Less sugar)"
+                              className="w-full mt-3 text-xs bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 outline-none"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="flex justify-between border-t border-stone-100 pt-4">
+                    <span className="text-sm text-stone-500">
+                      Subtotal ({totalItems} items)
+                    </span>
+                    <span className="font-extrabold">
+                      ₱{subtotal}
+                    </span>
+                  </div>
                 </div>
+              )}
 
-                {/* DELIVERY */}
-                <div>
-                  <label className="block text-xs font-semibold text-stone-600 mb-1.5">
-                    Delivery / Pickup Method
-                  </label>
+              {/* STEP 2: CUSTOMER DETAILS */}
+              {checkoutStep === 2 && (
+                <div className="space-y-5">
+                  <div>
+                    <p className="text-sm font-bold">
+                      Who is placing this order?
+                    </p>
 
-                  <div className="flex flex-wrap gap-2">
+                    <p className="text-xs text-stone-500 mt-1">
+                      Please provide your contact information.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold text-stone-600">
+                      Full Name *
+                    </label>
+
+                    <input
+                      type="text"
+                      value={customerName}
+                      onChange={(e) =>
+                        setCustomerName(e.target.value)
+                      }
+                      placeholder="Enter your full name"
+                      className="w-full mt-1.5 border border-stone-200 rounded-xl px-3 py-3 text-sm outline-none focus:ring-2 focus:ring-stone-300"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold text-stone-600">
+                      Mobile Number
+                    </label>
+
+                    <input
+                      type="tel"
+                      value={customerPhone}
+                      onChange={(e) =>
+                        setCustomerPhone(e.target.value)
+                      }
+                      placeholder="09XXXXXXXXX"
+                      className="w-full mt-1.5 border border-stone-200 rounded-xl px-3 py-3 text-sm outline-none focus:ring-2 focus:ring-stone-300"
+                    />
+                  </div>
+
+                  <div className="rounded-xl bg-stone-50 p-3 text-xs text-stone-500">
+                    Your information will be included in the order message sent to the store.
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 3: DELIVERY */}
+              {checkoutStep === 3 && (
+                <div className="space-y-5">
+                  <div>
+                    <p className="text-sm font-bold">
+                      How would you like to receive your order?
+                    </p>
+
+                    <p className="text-xs text-stone-500 mt-1">
+                      Select your preferred fulfillment method.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
                     {store.deliveryMethods.map((method) => (
                       <button
                         key={method}
@@ -1313,68 +1487,139 @@ function StorePage() {
                         style={
                           deliveryMethod === method
                             ? {
-                                backgroundColor: brandColor,
-                                color: "#fff",
+                                borderColor: brandColor,
+                                backgroundColor: `${brandColor}10`,
                               }
                             : undefined
                         }
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold uppercase border ${
+                        className={`w-full p-4 rounded-xl border-2 flex items-center justify-between text-left ${
                           deliveryMethod === method
-                            ? "border-transparent"
-                            : "bg-white border-stone-200"
+                            ? "border-stone-900"
+                            : "border-stone-200"
                         }`}
                       >
-                        {method}
+                        <div>
+                          <p className="font-bold text-sm capitalize">
+                            {method === "pickup"
+                              ? "🏪 Store Pickup"
+                              : `🛵 ${method}`}
+                          </p>
+
+                          <p className="text-xs text-stone-500 mt-1">
+                            {method === "pickup"
+                              ? "Pick up your order at the store."
+                              : "Have your order delivered to your address."}
+                          </p>
+                        </div>
+
+                        <span
+                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                            deliveryMethod === method
+                              ? "border-stone-900"
+                              : "border-stone-300"
+                          }`}
+                        >
+                          {deliveryMethod === method && (
+                            <span className="w-2.5 h-2.5 rounded-full bg-stone-900" />
+                          )}
+                        </span>
                       </button>
                     ))}
                   </div>
+
+                  {deliveryMethod !== "pickup" && (
+                    <div>
+                      <label className="text-xs font-semibold text-stone-600">
+                        Complete Delivery Address *
+                      </label>
+
+                      <textarea
+                        rows={3}
+                        value={deliveryAddress}
+                        onChange={(e) =>
+                          setDeliveryAddress(e.target.value)
+                        }
+                        placeholder="House number, street, barangay, city, and landmark"
+                        className="w-full mt-1.5 border border-stone-200 rounded-xl px-3 py-3 text-sm outline-none focus:ring-2 focus:ring-stone-300"
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex justify-between p-3 rounded-xl bg-stone-50 text-sm">
+                    <span className="text-stone-500">
+                      Delivery Fee
+                    </span>
+
+                    <span className="font-bold">
+                      {deliveryMethod === "pickup"
+                        ? "FREE"
+                        : deliveryFee > 0
+                          ? `₱${deliveryFee}`
+                          : "To be confirmed"}
+                    </span>
+                  </div>
                 </div>
+              )}
 
-                {deliveryMethod !== "pickup" && (
-                  <textarea
-                    rows={2}
-                    value={deliveryAddress}
-                    onChange={(e) => setDeliveryAddress(e.target.value)}
-                    placeholder="Complete Delivery Address & Landmark *"
-                    className="w-full text-sm border border-stone-200 rounded-xl px-3 py-2 focus:outline-none"
-                  />
-                )}
+              {/* STEP 4: PAYMENT */}
+              {checkoutStep === 4 && (
+                <div className="space-y-5">
+                  <div>
+                    <p className="text-sm font-bold">
+                      Choose your payment method
+                    </p>
 
-                {/* PAYMENT */}
-                <div>
-                  <label className="block text-xs font-semibold text-stone-600 mb-1.5">
-                    Payment Method
-                  </label>
+                    <p className="text-xs text-stone-500 mt-1">
+                      Select how you want to pay for your order.
+                    </p>
+                  </div>
 
-                  <div className="flex flex-wrap gap-2">
+                  <div className="space-y-2">
                     {store.payments.map((payment) => (
                       <button
                         key={payment.method}
                         type="button"
-                        onClick={() => setPaymentMethod(payment.method)}
+                        onClick={() =>
+                          setPaymentMethod(payment.method)
+                        }
                         style={
                           paymentMethod === payment.method
                             ? {
-                                backgroundColor: brandColor,
-                                color: "#fff",
+                                borderColor: brandColor,
+                                backgroundColor: `${brandColor}10`,
                               }
                             : undefined
                         }
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold uppercase border ${
+                        className={`w-full p-4 rounded-xl border-2 flex items-center justify-between ${
                           paymentMethod === payment.method
-                            ? "border-transparent"
-                            : "bg-white border-stone-200"
+                            ? "border-stone-900"
+                            : "border-stone-200"
                         }`}
                       >
-                        {payment.method}
+                        <span className="font-bold text-sm uppercase">
+                          💳 {payment.method}
+                        </span>
+
+                        <span
+                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                            paymentMethod === payment.method
+                              ? "border-stone-900"
+                              : "border-stone-300"
+                          }`}
+                        >
+                          {paymentMethod === payment.method && (
+                            <span className="w-2.5 h-2.5 rounded-full bg-stone-900" />
+                          )}
+                        </span>
                       </button>
                     ))}
                   </div>
 
-                  {/* PAYMENT ACCOUNT */}
+                  {/* PAYMENT INFORMATION */}
                   {(() => {
                     const selectedPay = store.payments.find(
-                      (payment) => payment.method === paymentMethod
+                      (payment) =>
+                        payment.method === paymentMethod
                     );
 
                     if (
@@ -1388,16 +1633,19 @@ function StorePage() {
                     }
 
                     return (
-                      <div className="mt-2 p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-xs text-amber-900 space-y-2">
+                      <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 space-y-3">
+                        <p className="font-bold text-sm text-amber-900">
+                          Payment Instructions
+                        </p>
 
                         {selectedPay.accountName && (
-                          <p className="font-semibold">
+                          <p className="text-sm font-semibold text-amber-900">
                             {selectedPay.accountName}
                           </p>
                         )}
 
                         {selectedPay.accountNumber && (
-                          <p className="font-mono">
+                          <p className="font-mono text-sm text-amber-900">
                             {selectedPay.accountNumber}
                           </p>
                         )}
@@ -1406,90 +1654,272 @@ function StorePage() {
                           <img
                             src={selectedPay.qrImage}
                             alt={`${selectedPay.method} QR code`}
-                            className="w-36 h-36 object-contain bg-white rounded-lg"
+                            className="w-40 h-40 object-contain bg-white rounded-xl p-2 mx-auto"
                           />
                         )}
 
                         {selectedPay.instructions && (
-                          <p className="text-amber-700">
+                          <p className="text-xs text-amber-800">
                             {selectedPay.instructions}
                           </p>
                         )}
                       </div>
                     );
                   })()}
-                </div>
 
-                {/* ORDER NOTE */}
-                <input
-                  type="text"
-                  value={orderNote}
-                  onChange={(e) => setOrderNote(e.target.value)}
-                  placeholder="Optional note to seller..."
-                  className="w-full text-sm border border-stone-200 rounded-xl px-3 py-2 focus:outline-none"
-                />
-              </div>
-            </div>
+                  <div>
+                    <label className="text-xs font-semibold text-stone-600">
+                      Additional Order Note
+                    </label>
 
-            {/* FOOTER */}
-            <div className="p-5 border-t border-stone-100 bg-stone-50 space-y-3">
-
-              <div className="space-y-1 text-xs text-stone-600">
-                <div className="flex justify-between">
-                  <span>Subtotal</span>
-                  <span>₱{subtotal}</span>
-                </div>
-
-                {deliveryMethod !== "pickup" && (
-                  <div className="flex justify-between">
-                    <span>Delivery Fee</span>
-                    <span>
-                      {deliveryFee > 0
-                        ? `₱${deliveryFee}`
-                        : "TBD"}
-                    </span>
+                    <textarea
+                      rows={2}
+                      value={orderNote}
+                      onChange={(e) =>
+                        setOrderNote(e.target.value)
+                      }
+                      placeholder="Optional message to the seller..."
+                      className="w-full mt-1.5 border border-stone-200 rounded-xl px-3 py-3 text-sm outline-none"
+                    />
                   </div>
-                )}
-
-                <div className="flex justify-between text-base font-extrabold text-stone-900 pt-1">
-                  <span>Total</span>
-                  <span>
-                    ₱{grandTotal}
-                    {deliveryMethod !== "pickup" && deliveryFee === 0
-                      ? " + delivery fee"
-                      : ""}
-                  </span>
                 </div>
-              </div>
+              )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  setSendError("");
-                  setIsOrderSummaryOpen(true);
-                }}
-                disabled={cart.length === 0}
-                style={{ backgroundColor: brandColor }}
-                className="w-full py-3.5 px-5 rounded-2xl text-white font-bold text-sm shadow-md disabled:opacity-40 flex items-center justify-between"
-              >
-                <span className="flex items-center gap-2">
-                  🧾 Review Order
-                </span>
+              {/* STEP 5: REVIEW */}
+              {checkoutStep === 5 && (
+                <div className="space-y-5">
+                  <div className="text-center py-2">
+                    <div className="w-14 h-14 mx-auto rounded-full bg-emerald-50 flex items-center justify-center text-2xl">
+                      ✓
+                    </div>
 
-                <span>
-                  ₱{grandTotal} →
-                </span>
-              </button>
+                    <h3 className="font-extrabold text-lg mt-3">
+                      Almost done!
+                    </h3>
 
+                    <p className="text-xs text-stone-500 mt-1">
+                      Please check your order before sending.
+                    </p>
+                  </div>
+
+                  {/* ORDER ITEMS */}
+                  <div className="space-y-3">
+                    <h4 className="font-bold text-sm">
+                      Order Items
+                    </h4>
+
+                    {cart.map((item) => {
+                      const price = getProductPrice(
+                        item.product,
+                        item.size
+                      );
+
+                      return (
+                        <div
+                          key={getCartKey(
+                            item.product.id,
+                            item.size
+                          )}
+                          className="flex justify-between gap-3 text-sm"
+                        >
+                          <div>
+                            <p className="font-semibold">
+                              {item.quantity}x {item.product.name}
+                            </p>
+
+                            {item.size && (
+                              <p className="text-xs text-stone-500">
+                                {item.size.sizeName}
+                              </p>
+                            )}
+
+                            {item.note && (
+                              <p className="text-xs text-stone-500 italic">
+                                {item.note}
+                              </p>
+                            )}
+                          </div>
+
+                          <span className="font-bold whitespace-nowrap">
+                            ₱{price * item.quantity}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* CUSTOMER DETAILS */}
+                  <div className="bg-stone-50 rounded-xl p-4 space-y-2">
+                    <h4 className="font-bold text-sm mb-2">
+                      Customer Details
+                    </h4>
+
+                    <div className="flex justify-between gap-3 text-xs">
+                      <span className="text-stone-500">Name</span>
+                      <span className="font-semibold text-right">
+                        {customerName}
+                      </span>
+                    </div>
+
+                    {customerPhone && (
+                      <div className="flex justify-between gap-3 text-xs">
+                        <span className="text-stone-500">
+                          Contact
+                        </span>
+                        <span className="font-semibold">
+                          {customerPhone}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex justify-between gap-3 text-xs">
+                      <span className="text-stone-500">Method</span>
+                      <span className="font-semibold capitalize">
+                        {deliveryMethod}
+                      </span>
+                    </div>
+
+                    {deliveryMethod !== "pickup" && (
+                      <div className="text-xs">
+                        <p className="text-stone-500">Address</p>
+                        <p className="font-semibold mt-1">
+                          {deliveryAddress}
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="flex justify-between gap-3 text-xs">
+                      <span className="text-stone-500">Payment</span>
+                      <span className="font-semibold uppercase">
+                        {paymentMethod}
+                      </span>
+                    </div>
+
+                    {orderNote && (
+                      <div className="border-t border-stone-200 pt-2">
+                        <p className="text-xs text-stone-500">
+                          Order Note
+                        </p>
+                        <p className="text-xs mt-1">
+                          {orderNote}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* TOTALS */}
+                  <div className="border-t border-stone-200 pt-4 space-y-2">
+                    <div className="flex justify-between text-sm text-stone-500">
+                      <span>Subtotal</span>
+                      <span>₱{subtotal}</span>
+                    </div>
+
+                    {deliveryMethod !== "pickup" && (
+                      <div className="flex justify-between text-sm text-stone-500">
+                        <span>Delivery Fee</span>
+                        <span>
+                          {deliveryFee > 0
+                            ? `₱${deliveryFee}`
+                            : "To be confirmed"}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex justify-between text-lg font-extrabold">
+                      <span>Total</span>
+
+                      <span>
+                        ₱{grandTotal}
+                        {deliveryMethod !== "pickup" &&
+                          deliveryFee === 0 &&
+                          " + delivery fee"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ERROR MESSAGE */}
               {sendError && (
-                <p role="alert" className="text-center text-xs text-rose-600">
+                <p
+                  role="alert"
+                  className="mt-4 text-xs text-rose-600 bg-rose-50 p-3 rounded-xl"
+                >
                   {sendError}
                 </p>
               )}
+            </div>
 
-              {copiedOrder && (
-                <p className="text-center text-[11px] text-emerald-700">
-                  ✓ Order summary copied!
+            {/* FOOTER */}
+            <div className="p-5 border-t border-stone-100 bg-stone-50">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs text-stone-500">
+                  {totalItems}{" "}
+                  {totalItems === 1 ? "item" : "items"}
+                </span>
+
+                <span className="font-extrabold text-lg">
+                  ₱{grandTotal}
+                </span>
+              </div>
+
+              <div className="flex gap-2">
+                {checkoutStep > 1 && (
+                  <button
+                    type="button"
+                    onClick={previousCheckoutStep}
+                    className="px-5 py-3.5 rounded-xl border border-stone-200 bg-white text-sm font-bold"
+                  >
+                    ← Back
+                  </button>
+                )}
+
+                {checkoutStep < 5 ? (
+                  <button
+                    type="button"
+                    onClick={nextCheckoutStep}
+                    disabled={
+                      checkoutStep === 1 && cart.length === 0
+                    }
+                    style={{ backgroundColor: brandColor }}
+                    className="flex-1 py-3.5 rounded-xl text-white font-bold text-sm disabled:opacity-40"
+                  >
+                    {checkoutStep === 1
+                      ? "Continue to Details →"
+                      : checkoutStep === 2
+                        ? "Continue to Delivery →"
+                        : checkoutStep === 3
+                          ? "Continue to Payment →"
+                          : "Review Order →"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleSendOrder}
+                    disabled={
+                      !customerName.trim() ||
+                      cart.length === 0 ||
+                      !store.deliveryMethods.includes(
+                        deliveryMethod
+                      ) ||
+                      !store.payments.some(
+                        (payment) =>
+                          payment.method === paymentMethod
+                      ) ||
+                      (deliveryMethod !== "pickup" &&
+                        !deliveryAddress.trim())
+                    }
+                    style={{ backgroundColor: brandColor }}
+                    className="flex-1 py-3.5 rounded-xl text-white font-bold text-sm disabled:opacity-40"
+                  >
+                    💬 Confirm & Send Order
+                  </button>
+                )}
+              </div>
+
+              {checkoutStep === 5 && (
+                <p className="text-center text-[10px] text-stone-400 mt-3">
+                  Your order details will be prepared in Messenger.
                 </p>
               )}
             </div>
@@ -1497,280 +1927,10 @@ function StorePage() {
         </div>
       )}
 
-      {/* ============================================
-          ORDER SUMMARY MODAL
-      ============================================ */}
-
-      {isOrderSummaryOpen && (
-        <div
-          className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setIsOrderSummaryOpen(false)}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="order-summary-title"
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white w-full max-w-lg max-h-[92vh] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col"
-          >
-
-            {/* HEADER */}
-            <div className="px-5 py-4 border-b border-stone-100 flex items-center justify-between">
-              <div>
-                <p className="text-[10px] uppercase tracking-widest font-bold text-stone-400">
-                  Almost there
-                </p>
-
-                <h2
-                  id="order-summary-title"
-                  className="text-xl font-extrabold"
-                >
-                  Order Summary
-                </h2>
-
-                <p className="text-xs text-stone-500">
-                  Review your order before sending.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setIsOrderSummaryOpen(false)}
-                className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* BODY */}
-            <div className="p-5 overflow-y-auto space-y-5 flex-1">
-
-              {/* ITEMS */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-sm">
-                    Items ({totalItems})
-                  </h3>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsOrderSummaryOpen(false)}
-                    className="text-xs font-semibold underline"
-                    style={{ color: brandColor }}
-                  >
-                    Edit order
-                  </button>
-                </div>
-
-                {cart.map((item) => {
-                  const price = getProductPrice(
-                    item.product,
-                    item.size
-                  );
-
-                  const key = getCartKey(
-                    item.product.id,
-                    item.size
-                  );
-
-                  return (
-                    <div
-                      key={key}
-                      className="flex items-start gap-3 py-2 border-b border-stone-100 last:border-0"
-                    >
-                      <div className="w-12 h-12 rounded-xl bg-stone-100 overflow-hidden shrink-0">
-                        {item.product.image ? (
-                          <img
-                            src={item.product.image}
-                            alt={item.product.name}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center">
-                            🛍️
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-sm">
-                          {item.product.name}
-                        </p>
-
-                        {item.size && (
-                          <p className="text-xs text-stone-500">
-                            Size: {item.size.sizeName}
-                          </p>
-                        )}
-
-                        <p className="text-xs text-stone-500">
-                          ₱{price} × {item.quantity}
-                        </p>
-
-                        {item.note && (
-                          <p className="text-xs text-stone-500 italic mt-0.5">
-                            Note: {item.note}
-                          </p>
-                        )}
-                      </div>
-
-                      <p className="font-bold text-sm">
-                        ₱{price * item.quantity}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* CUSTOMER DETAILS */}
-              <div className="rounded-2xl bg-stone-50 p-4 space-y-2">
-                <h3 className="font-bold text-sm mb-2">
-                  Customer & Fulfillment
-                </h3>
-
-                <div className="flex justify-between gap-4 text-sm">
-                  <span className="text-stone-500">Name</span>
-                  <span className="font-semibold text-right">
-                    {customerName || "Not provided"}
-                  </span>
-                </div>
-
-                {customerPhone && (
-                  <div className="flex justify-between gap-4 text-sm">
-                    <span className="text-stone-500">Mobile</span>
-                    <span className="font-semibold text-right">
-                      {customerPhone}
-                    </span>
-                  </div>
-                )}
-
-                <div className="flex justify-between gap-4 text-sm">
-                  <span className="text-stone-500">Method</span>
-                  <span className="font-semibold capitalize">
-                    {deliveryMethod}
-                  </span>
-                </div>
-
-                {deliveryMethod !== "pickup" && deliveryAddress && (
-                  <div className="flex justify-between gap-4 text-sm">
-                    <span className="text-stone-500">Address</span>
-                    <span className="font-semibold text-right max-w-[65%]">
-                      {deliveryAddress}
-                    </span>
-                  </div>
-                )}
-
-                <div className="flex justify-between gap-4 text-sm">
-                  <span className="text-stone-500">Payment</span>
-                  <span className="font-semibold uppercase">
-                    {paymentMethod}
-                  </span>
-                </div>
-
-                {orderNote && (
-                  <div className="pt-2 border-t border-stone-200">
-                    <p className="text-xs text-stone-500">
-                      Order note
-                    </p>
-
-                    <p className="text-sm">
-                      {orderNote}
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {/* TOTALS */}
-              <div className="space-y-2 border-t border-stone-100 pt-4">
-                <div className="flex justify-between text-sm text-stone-600">
-                  <span>Subtotal</span>
-                  <span>₱{subtotal}</span>
-                </div>
-
-                {deliveryMethod !== "pickup" && (
-                  <div className="flex justify-between text-sm text-stone-600">
-                    <span>Delivery Fee</span>
-                    <span>
-                      {deliveryFee > 0
-                        ? `₱${deliveryFee}`
-                        : "To be confirmed"}
-                    </span>
-                  </div>
-                )}
-
-                <div className="flex justify-between items-center text-lg font-extrabold pt-2 border-t border-dashed border-stone-200">
-                  <span>Total</span>
-
-                  <span>
-                    ₱{grandTotal}
-                    {deliveryMethod !== "pickup" && deliveryFee === 0
-                      ? " + delivery fee"
-                      : ""}
-                  </span>
-                </div>
-              </div>
-
-              {/* VALIDATION */}
-              {(!customerName.trim() ||
-                (deliveryMethod !== "pickup" &&
-                  !deliveryAddress.trim())) && (
-                <div
-                  role="alert"
-                  className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800"
-                >
-                  {!customerName.trim() && (
-                    <p>• Please enter your name.</p>
-                  )}
-
-                  {deliveryMethod !== "pickup" &&
-                    !deliveryAddress.trim() && (
-                      <p>
-                        • Please enter your complete delivery address.
-                      </p>
-                    )}
-                </div>
-              )}
-
-              {sendError && (
-                <p role="alert" className="text-xs text-rose-600">
-                  {sendError}
-                </p>
-              )}
-            </div>
-
-            {/* FOOTER */}
-            <div className="p-5 border-t border-stone-100 bg-stone-50 space-y-3">
-              <button
-                type="button"
-                onClick={handleSendOrder}
-                disabled={
-                  !customerName.trim() ||
-                  cart.length === 0 ||
-                  !store.deliveryMethods.includes(deliveryMethod) ||
-                  !store.payments.some(
-                    (payment) => payment.method === paymentMethod
-                  ) ||
-                  (deliveryMethod !== "pickup" &&
-                    !deliveryAddress.trim())
-                }
-                style={{ backgroundColor: brandColor }}
-                className="w-full py-3.5 px-5 rounded-2xl text-white font-bold text-sm shadow-md disabled:opacity-40 flex items-center justify-center gap-3"
-              >
-                <span className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center">
-                  💬
-                </span>
-
-                Confirm & Send via Messenger
-
-                <span>→</span>
-              </button>
-
-              <p className="text-center text-[10px] text-stone-400">
-                Your order details will be prepared in a Messenger
-                conversation with this store.
-              </p>
-            </div>
-          </section>
+      {/* COPIED ORDER FEEDBACK */}
+      {copiedOrder && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[70] bg-stone-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold">
+          ✓ Order summary copied!
         </div>
       )}
     </div>
