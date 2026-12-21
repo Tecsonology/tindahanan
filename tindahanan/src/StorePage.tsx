@@ -563,6 +563,7 @@ function StorePage() {
 
   return (
     <div className="min-h-screen bg-stone-50 pb-28 text-stone-900">
+              <img src="/logo.webp" alt="" className="w-20 absolute top-4 left-4 z-10" />
 
       {/* HERO */}
       <div className="relative h-44 sm:h-56 w-full bg-stone-800 overflow-hidden">
@@ -843,7 +844,7 @@ function StorePage() {
                 <div
                   key={product.id}
                   onClick={() => openProductModal(product)}
-                  className={`bg-white rounded-2xl border border-stone-200/80 p-3.5 flex gap-3.5 transition ${
+                  className={`bg-white rounded-2xl border-2 border-stone-200/80 p-3.5 flex gap-3.5 transition ${
                     isSoldOut || isStoreClosed
                       ? "opacity-60"
                       : "hover:shadow-md cursor-pointer active:scale-[0.99]"

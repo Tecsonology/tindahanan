@@ -11,30 +11,30 @@ function HomePage() {
 
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900 selection:bg-emerald-200">
+    <div className="min-h-screen bg-stone-50 text-stone-900 selection:bg-orange-200">
       {/* 1. NAVBAR */}
       <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-stone-200/80">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2.5">
-              <img src="/productlogo.png" alt="" className="w-10 h-10" />
+              <img src="/icon.png" alt="MineYu logo" className="w-10 h-10 object-contain" />
             <div className="leading-none">
-              <span className="font-black text-xl tracking-tight text-emerald-950">
-                tindahanan
+              <span className="font-black text-xl tracking-tight text-stone-950">
+                MineYu
               </span>
               <span className="block text-[10px] font-semibold uppercase tracking-widest text-stone-400">
-                Tinda + Tahanan
+                Your Online Shop, Made Simple
               </span>
             </div>
           </Link>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-semibold text-stone-600">
-            <a href="#shops" className="hover:text-emerald-900 transition">
+            <a href="#shops" className="hover:text-stone-900 transition">
               Explore Shops
             </a>
-            <a href="#how-it-works" className="hover:text-emerald-900 transition">
+            <a href="#how-it-works" className="hover:text-stone-900 transition">
               How It Works
             </a>
-            <a href="#pricing" className="hover:text-emerald-900 transition">
+            <a href="#pricing" className="hover:text-stone-900 transition">
               Pricing
             </a>
           </nav>
@@ -48,7 +48,7 @@ function HomePage() {
             </a>
             <a
               href="#pricing"
-              className="text-xs sm:text-sm font-bold px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white shadow-sm transition"
+              className="text-xs sm:text-sm font-bold px-4 py-2 rounded-xl bg-stone-900 hover:bg-orange-700 text-white shadow-sm transition"
             >
               Create Your Shop
             </a>
@@ -57,19 +57,19 @@ function HomePage() {
       </header>
 
       {/* 2. HERO SECTION */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-emerald-950 via-emerald-900 to-stone-900 text-white">
+      <section className="relative overflow-hidden bg-gradient-to-b from-stone-950 via-stone-900 to-stone-900 text-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-24 grid lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-7 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-amber-300 text-xs font-bold">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-orange-300 text-xs font-bold">
               <span>🇵🇭 Built for Pinoy Home Sellers & Local Shops</span>
             </div>
 
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.08]">
               Ang sarili mong online tindahan—
-              <span className="text-amber-400">diretso sa Messenger.</span>
+              <span className="text-orange-400">diretso sa Messenger.</span>
             </h1>
 
-            <p className="text-base sm:text-lg text-emerald-100/90 max-w-xl leading-relaxed">
+            <p className="text-base sm:text-lg text-orange-100/90 max-w-xl leading-relaxed">
               No more “HM po?” replies one by one. Give your customers a clean
               menu link where they can pick items, choose Grab/Lalamove or
               pickup, and send a complete order slip straight to your inbox.
@@ -78,9 +78,9 @@ function HomePage() {
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <a
                 href="#pricing"
-                className="px-6 py-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold text-sm sm:text-base shadow-lg transition"
+                className="px-6 py-3.5 rounded-2xl bg-orange-400 hover:bg-orange-300 text-stone-950 font-extrabold text-sm sm:text-base shadow-lg transition"
               >
-                Start Your Tindahanan →
+                Start Your MineYu →
               </a>
               <a
                 href="#shops"
@@ -94,15 +94,15 @@ function HomePage() {
             <div className="grid grid-cols-3 gap-4 pt-4 border-t border-white/10 max-w-md text-xs sm:text-sm">
               <div>
                 <p className="font-black text-xl text-white">0%</p>
-                <p className="text-emerald-200/80">Commission per order</p>
+                <p className="text-orange-200/80">Commission per order</p>
               </div>
               <div>
                 <p className="font-black text-xl text-white">5 mins</p>
-                <p className="text-emerald-200/80">Store setup time</p>
+                <p className="text-orange-200/80">Store setup time</p>
               </div>
               <div>
                 <p className="font-black text-xl text-white">GCash & COD</p>
-                <p className="text-emerald-200/80">Direct to seller</p>
+                <p className="text-orange-200/80">Direct to seller</p>
               </div>
             </div>
           </div>
@@ -112,7 +112,7 @@ function HomePage() {
             <div className="bg-white text-stone-900 rounded-3xl p-5 shadow-2xl border border-white/20 max-w-md mx-auto">
               <div className="flex items-center justify-between pb-3 border-b border-stone-100">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-900 text-white font-bold flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-xl bg-stone-900 text-white font-bold flex items-center justify-center">
                     TL
                   </div>
                   <div>
@@ -120,18 +120,18 @@ function HomePage() {
                       TeaLuxe Milk Tea House
                     </p>
                     <p className="text-[11px] text-stone-500">
-                      tindahanan.ph/tealuxe
+                      your MineYu shop link
                     </p>
                   </div>
                 </div>
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-700">
                   Open
                 </span>
               </div>
 
               {/* Sample Order Slip Preview */}
               <div className="mt-4 bg-stone-50 rounded-2xl p-4 font-mono text-xs space-y-2 border border-stone-200/80">
-                <p className="font-bold text-emerald-900">
+                <p className="font-bold text-stone-900">
                   🛒 NEW ORDER — TEALUXE
                 </p>
                 <p className="text-stone-600">
@@ -148,7 +148,7 @@ function HomePage() {
 
               <div className="mt-4 flex items-center justify-between text-xs text-stone-500">
                 <span>Sent automatically via Messenger</span>
-                <span className="font-bold text-emerald-800">⚡ Instant</span>
+                <span className="font-bold text-orange-700">⚡ Instant</span>
               </div>
             </div>
           </div>
@@ -159,11 +159,11 @@ function HomePage() {
       <section id="shops" className="max-w-6xl mx-auto px-4 sm:px-6 py-16">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
           <div>
-            <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-orange-700">
               Local Marketplace
             </span>
             <h2 className="text-2xl sm:text-3xl font-black text-stone-900 mt-1">
-              Mga Tindahanan sa Area Mo
+              Mga MineYu sa Area Mo
             </h2>
             <p className="text-sm text-stone-600 mt-1">
               Support neighborhood kitchens, milk tea shops, and home businesses.
@@ -177,7 +177,7 @@ function HomePage() {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search store or food..."
-              className="bg-white border border-stone-200 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+              className="bg-white border border-stone-200 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-600/20"
             />
      
           </div>
@@ -192,11 +192,11 @@ function HomePage() {
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="text-center max-w-xl mx-auto mb-12">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-orange-700">
               Simple & Fast
             </span>
             <h2 className="text-2xl sm:text-3xl font-black text-stone-900 mt-1">
-              Paano Gumagana ang Tindahanan?
+              Paano Gumagana ang MineYu?
             </h2>
           </div>
 
@@ -210,7 +210,7 @@ function HomePage() {
               {
                 step: "02",
                 title: "I-share ang Custom Link",
-                desc: "Put your tindahanan.ph/yourshop link on your Facebook Page, Instagram bio, TikTok, or Viber group.",
+                desc: "Share your MineYu shop link on your Facebook Page, Instagram bio, TikTok, or Viber group.",
               },
               {
                 step: "03",
@@ -222,7 +222,7 @@ function HomePage() {
                 key={item.step}
                 className="p-6 rounded-2xl bg-stone-50 border border-stone-200/70"
               >
-                <span className="inline-block font-mono text-xs font-extrabold px-2.5 py-1 rounded-lg bg-emerald-900 text-amber-300 mb-3">
+                <span className="inline-block font-mono text-xs font-extrabold px-2.5 py-1 rounded-lg bg-stone-900 text-orange-300 mb-3">
                   STEP {item.step}
                 </span>
                 <h3 className="font-extrabold text-lg text-stone-900">
@@ -240,7 +240,7 @@ function HomePage() {
       {/* 5. PRICING PLANS (Matches Store["plan"]: "starter" | "pro") */}
       <section id="pricing" className="max-w-5xl mx-auto px-4 sm:px-6 py-16">
         <div className="text-center max-w-xl mx-auto mb-12">
-          <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+          <span className="text-xs font-extrabold uppercase tracking-wider text-orange-700">
             Abot-Kayang Presyo
           </span>
           <h2 className="text-2xl sm:text-3xl font-black text-stone-900 mt-1">
@@ -268,7 +268,7 @@ function HomePage() {
               </p>
 
               <ul className="mt-6 space-y-3 text-sm text-stone-700">
-                <li>✓ Custom link (tindahanan.ph/yourname)</li>
+                <li>✓ Custom MineYu shop link</li>
                 <li>✓ Unlimited products & categories</li>
                 <li>✓ Direct Messenger order generator</li>
                 <li>✓ GCash, Maya, Bank & COD display</li>
@@ -277,36 +277,36 @@ function HomePage() {
             </div>
 
             <a
-              href="https://m.me/tindahanan"
+              href="#pricing"
               target="_blank"
               rel="noreferrer"
-              className="mt-8 block text-center w-full py-3 rounded-xl font-bold text-sm border-2 border-emerald-900 text-emerald-900 hover:bg-emerald-50 transition"
+              className="mt-8 block text-center w-full py-3 rounded-xl font-bold text-sm border-2 border-stone-900 text-stone-900 hover:bg-orange-50 transition"
             >
               Get Starter Plan
             </a>
           </div>
 
           {/* Pro Plan */}
-          <div className="bg-emerald-950 text-white rounded-3xl p-7 shadow-xl relative flex flex-col justify-between">
-            <span className="absolute top-5 right-5 bg-amber-400 text-emerald-950 text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full">
+          <div className="bg-stone-950 text-white rounded-3xl p-7 shadow-xl relative flex flex-col justify-between">
+            <span className="absolute top-5 right-5 bg-orange-400 text-stone-950 text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full">
               Most Popular
             </span>
 
             <div>
-              <span className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-orange-300">
                 Pro Plan
               </span>
               <div className="mt-2 flex items-baseline gap-1">
                 <span className="text-4xl font-black">₱499</span>
-                <span className="text-sm text-emerald-200/80">/ month</span>
+                <span className="text-sm text-orange-200/80">/ month</span>
               </div>
-              <p className="text-xs text-emerald-200/80 mt-1">
+              <p className="text-xs text-orange-200/80 mt-1">
                 For growing food businesses running promos & daily deliveries.
               </p>
 
-              <ul className="mt-6 space-y-3 text-sm text-emerald-100">
+              <ul className="mt-6 space-y-3 text-sm text-orange-100">
                 <li>✓ Everything in Starter</li>
-                <li>✓ Featured placement on Tindahanan homepage</li>
+                <li>✓ Featured placement on MineYu homepage</li>
                 <li>✓ Promo banners & voucher codes</li>
                 <li>✓ Multi-channel checkout (Messenger + WhatsApp)</li>
                 <li>✓ Priority setup & menu upload assistance</li>
@@ -314,10 +314,10 @@ function HomePage() {
             </div>
 
             <a
-              href="https://m.me/tindahanan"
+              href="#pricing"
               target="_blank"
               rel="noreferrer"
-              className="mt-8 block text-center w-full py-3 rounded-xl font-extrabold text-sm bg-amber-400 hover:bg-amber-300 text-emerald-950 transition"
+              className="mt-8 block text-center w-full py-3 rounded-xl font-extrabold text-sm bg-orange-400 hover:bg-orange-300 text-stone-950 transition"
             >
               Get Pro Plan →
             </a>
@@ -329,12 +329,12 @@ function HomePage() {
       <footer className="border-t border-stone-200 bg-white py-10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-stone-500">
           <div className="flex items-center gap-2">
-            <span className="font-black text-base text-emerald-950">
-              tindahanan
+            <span className="font-black text-base text-stone-950">
+              MineYu
             </span>
-            <span>• Ang Online Tindahan ng Bawat Tahanan.</span>
+            <span>• Your Online Shop, Made Simple.</span>
           </div>
-          <p>© {new Date().getFullYear()} Tindahanan Philippines. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} MineYu. All rights reserved.</p>
         </div>
       </footer>
     </div>

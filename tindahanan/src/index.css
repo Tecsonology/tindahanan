@@ -1,1 +1,11 @@
 @import "tailwindcss";
+
+.form-label {
+  @apply block text-xs font-semibold text-stone-600;
+}
+
+.form-input {
+  @apply w-full mt-1.5 rounded-xl border border-stone-200
+    px-3 py-2.5 text-sm outline-none
+    focus:ring-2 focus:ring-stone-300;
+}

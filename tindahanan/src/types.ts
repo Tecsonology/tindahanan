@@ -129,6 +129,18 @@ export interface StorePromo {
   code?: string;
 }
 
+export interface ProductVariant {
+  id: ID;
+  name: string;
+  options: string[];
+}
+
+export interface ProductOptionSelection {
+  variantId: ID;
+  variantName: string;
+  option: string;
+}
+
 export type StoreStatus = "active" | "paused" | "closed";
 
 export interface Store {
