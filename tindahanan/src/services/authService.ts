@@ -1,3 +1,4 @@
+
 import { supabase } from "../lib/supabase";
 
 export interface RegisterData {
@@ -20,6 +21,7 @@ export async function registerUser(data: RegisterData) {
       data: {
         full_name: data.fullName,
       },
+      emailRedirectTo: `${window.location.origin}/auth/callback`,
     },
   });
 
@@ -60,14 +62,15 @@ export async function getCurrentUser() {
   return user;
 }
 
-// GET CURRENT SESSION
-export async function getCurrentSession() {
-  const {
-    data: { session },
-    error,
-  } = await supabase.auth.getSession();
+
+export async function resendVerificationEmail(email: string) {
+  const { error } = await supabase.auth.resend({
+    type: "signup",
+    email,
+    options: {
+      emailRedirectTo: `${window.location.origin}/auth/callback`,
+    },
+  });
 
   if (error) throw error;
-
-  return session;
 }

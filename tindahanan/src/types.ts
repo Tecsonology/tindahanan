@@ -17,6 +17,8 @@ export type ProductStatus = "available" | "soldout" | "hidden";
 export interface Sizes {
   sizeName: string;
   price: number;
+  stock?: number | null;
+  isAvailable?: boolean;
 }
 
 export interface Product {
@@ -80,6 +82,7 @@ export interface Category {
   name: string;
   slug: string;
   icon?: string;
+  image?: string;
   description?: string;
   sortOrder?: number;
   isActive?: boolean;

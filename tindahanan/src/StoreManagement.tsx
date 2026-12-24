@@ -1,103 +1,106 @@
-import { useState } from "react";
-import ProductForm from "./components/forms/ProductForm";
-import StoreForm from "./components/forms/StoreForm";
 
-import type {
-  Store,
-  Product,
-  NewStore,
-  NewProduct,
-} from "./types";
+import { useState } from "react";
+import { useNavigate } from "react-router";
+
+import StoreForm from "./components/forms/StoreForm";
+import { useDashboardStore } from "./components/dashboard/DashboardStoreContext";
+import { supabase } from "./lib/supabase";
+
+import type { NewStore } from "./types";
 
 function StoreManagement() {
-  const [stores, setStores] = useState<Store[]>([]);
-  const [selectedStore, setSelectedStore] = useState<Store | null>(
-    null
-  );
+  const navigate = useNavigate();
+  const { refreshStores } = useDashboardStore();
 
-  const handleCreateStore = (data: NewStore) => {
-    const newStore: Store = {
-      ...data,
-      id: crypto.randomUUID(),
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      products: data.products ?? [],
-      categories: data.categories ?? [],
-    };
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-    setStores((previous) => [...previous, newStore]);
-  };
+  const handleCreateStore = async (data: NewStore) => {
+    if (saving) return;
 
-  const handleCreateProduct = (data: NewProduct) => {
-    if (!selectedStore) return;
+    setSaving(true);
+    setError(null);
 
-    const newProduct: Product = {
-      ...data,
-      id: crypto.randomUUID(),
-      sortOrder: selectedStore.products.length,
-    };
+    try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
 
-    setStores((previous) =>
-      previous.map((store) =>
-        store.id === selectedStore.id
-          ? {
-              ...store,
-              products: [...store.products, newProduct],
-              updatedAt: new Date().toISOString(),
-            }
-          : store
-      )
-    );
+      if (authError) throw authError;
+      if (!user) throw new Error("You must be logged in to create a store.");
 
-    setSelectedStore((previous) =>
-      previous
-        ? {
-            ...previous,
-            products: [...previous.products, newProduct],
-          }
-        : null
-    );
+      const statusMap: Record<NewStore["status"], string> = {
+        active: "active",
+        paused: "inactive",
+        closed: "suspended",
+      };
+
+      const { error: insertError } = await supabase
+        .from("stores")
+        .insert({
+          owner_id: user.id,
+          name: data.name,
+          slug: data.slug,
+          tagline: data.tagline || null,
+          description: data.description || null,
+          logo: data.logo || null,
+          cover_image: data.coverImage || null,
+          brand_color: data.color,
+          secondary_color: data.secondaryColor || null,
+          contacts: data.contacts ?? [],
+          messenger_url: data.messengerUrl || null,
+          address: data.address || null,
+          barangay: data.barangay || null,
+          city: data.city || null,
+          google_maps_url: data.googleMapsUrl || null,
+          hours: data.hours ?? null,
+          delivery_methods: data.deliveryMethods,
+          delivery_fee: data.deliveryFee ?? 0,
+          delivery_note: data.deliveryNote || null,
+          payment_methods: data.payments.map((payment) => payment.method),
+          payments: data.payments,
+          owner_name: data.ownerName || null,
+          owner_phone: data.ownerPhone || null,
+          owner_email: data.ownerEmail || null,
+          plan: data.plan,
+          status: statusMap[data.status],
+          is_featured: false,
+        });
+
+      if (insertError) throw insertError;
+
+      await refreshStores();
+
+      navigate("/dashboard", { replace: true });
+    } catch (err) {
+      console.error("Create store error:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while creating your store."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <div className="max-w-3xl mx-auto p-6 space-y-10">
+    <div className="max-w-3xl mx-auto p-6 space-y-6">
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {saving && (
+        <p className="text-sm text-orange-600 font-medium">
+          Creating your store...
+        </p>
+      )}
+
       <StoreForm onSubmit={handleCreateStore} />
-
-      <hr />
-
-      <div>
-        <h2 className="font-bold text-xl mb-4">
-          Add Product
-        </h2>
-
-        <select
-          value={selectedStore?.id ?? ""}
-          onChange={(e) =>
-            setSelectedStore(
-              stores.find((store) => store.id === e.target.value) ??
-                null
-            )
-          }
-          className="w-full border rounded-xl p-3 mb-5"
-        >
-          <option value="">Select a store</option>
-
-          {stores.map((store) => (
-            <option key={store.id} value={store.id}>
-              {store.name}
-            </option>
-          ))}
-        </select>
-
-        {selectedStore && (
-          <ProductForm
-            categories={selectedStore.categories.map(
-              (category) => category.name
-            )}
-            onSubmit={handleCreateProduct}
-          />
-        )}
-      </div>
     </div>
   );
 }

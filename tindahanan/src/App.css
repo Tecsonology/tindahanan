@@ -1,0 +1,22 @@
+
+/* MINEYU DASHBOARD */
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: #f8f8f7;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: #fed7aa;
+  color: #9a3412;
+}

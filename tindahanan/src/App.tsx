@@ -1,25 +1,68 @@
 
-import './App.css'
-import Homepage from './Homepage'
-import StoreManagement from './StoreManagement'
-import StorePage from './StorePage'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import "./App.css";
+
+import {
+  BrowserRouter,
+  Route,
+  Routes,
+} from "react-router";
+
+import Homepage from "./Homepage";
+import StoreManagement from "./StoreManagement";
+import StorePage from "./StorePage";
+
+import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/RegisterPage";
+import VerifyEmailPage from "./pages/VerifyEmailPage";
+import AuthCallbackPage from "./pages/AuthCallbackPage";
+
+import ProtectedRoute from "./components/ProtectedRoute";
+import DashboardLayout from "./components/dashboard/DashboardLayout";
+import DashboardPage from "./pages/DashboardPage";
+import DashboardSectionPage from "./components/dashboard/DashboardSectionPage";
+import { DashboardStoreProvider } from "./components/dashboard/DashboardStoreContext";
 
 function App() {
-
   return (
-    <>
-    <div>
-          <BrowserRouter>
-        <Routes>
-          <Route index element={<Homepage />} />
-          <Route path='/t/:slug' element={<StorePage />} />
-          <Route path='/createStore' element={<StoreManagement />} />
-        </Routes>
-      </BrowserRouter>
-    </div>
-    </>
-  )
+    <BrowserRouter>
+      <Routes>
+        {/* PUBLIC ROUTES */}
+        <Route path="/" element={<Homepage />} />
+        <Route path="/t/:slug" element={<StorePage />} />
+
+        {/* AUTH ROUTES */}
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route path="/auth/callback" element={<AuthCallbackPage />} />
+
+        {/* PROTECTED ROUTES */}
+        <Route element={<ProtectedRoute />}>
+          {/* DASHBOARD */}
+          <Route path="/dashboard" element={<DashboardLayout />}>
+            <Route index element={<DashboardPage />} />
+            <Route path="store" element={<DashboardSectionPage />} />
+            <Route path="products" element={<DashboardSectionPage />} />
+            <Route path="categories" element={<DashboardSectionPage />} />
+            <Route path="orders" element={<DashboardSectionPage />} />
+            <Route path="customers" element={<DashboardSectionPage />} />
+            <Route path="analytics" element={<DashboardSectionPage />} />
+            <Route path="settings" element={<DashboardSectionPage />} />
+          </Route>
+
+          {/* CREATE STORE */}
+          <Route
+            path="/createStore"
+            element={
+              <DashboardStoreProvider>
+                <StoreManagement />
+              </DashboardStoreProvider>
+            }
+          />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  );
 }
 
-export default App
+export default App;

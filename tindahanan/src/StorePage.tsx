@@ -14,7 +14,9 @@ import type {
 
 function StorePage() {
   const { slug } = useParams<{ slug: string }>();
-  const store: Store | undefined = slug ? getStoreBySlug(slug) : undefined;
+  const [store, setStore] = useState<Store | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   // ============================================
   // STATE
@@ -56,6 +58,50 @@ function StorePage() {
 
   const [sendError, setSendError] = useState("");
   const [copiedOrder, setCopiedOrder] = useState(false);
+
+  // ============================================
+  // LOAD STORE FROM SUPABASE
+  // ============================================
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadStore = async () => {
+      if (!slug) {
+        setStore(null);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      setLoadError("");
+
+      try {
+        const result = await getStoreBySlug(slug);
+
+        if (isMounted) {
+          setStore(result ?? null);
+        }
+      } catch (error) {
+        console.error("Failed to load store:", error);
+
+        if (isMounted) {
+          setStore(null);
+          setLoadError("Unable to load this store. Please try again.");
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadStore();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [slug]);
 
   // ============================================
   // INITIALIZE CHECKOUT DEFAULTS
@@ -429,7 +475,7 @@ function StorePage() {
       `💳 Payment: ${paymentMethod.toUpperCase()}`,
       orderNote ? `📝 Note: ${orderNote}` : null,
 
-      `#Tindahanan - ${slug?.toUpperCase()}`
+      `#MineYu - ${slug?.toUpperCase()}`
     ].filter(Boolean);
 
     return lines.join("\n");
@@ -535,7 +581,24 @@ function StorePage() {
   };
 
   // ============================================
-  // 404
+  // LOADING
+  // ============================================
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-stone-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-10 h-10 border-4 border-stone-200 border-t-stone-800 rounded-full animate-spin mx-auto" />
+          <p className="text-sm text-stone-500 mt-4">
+            Loading store...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // ============================================
+  // ERROR / 404
   // ============================================
 
   if (!store) {
@@ -546,12 +609,12 @@ function StorePage() {
         </div>
 
         <h1 className="text-xl font-bold text-stone-900">
-          Store not found
+          {loadError ? "Something went wrong" : "Store not found"}
         </h1>
 
         <p className="text-sm text-stone-500 mt-1 max-w-xs">
-          Check the link you entered. This Tindahanan shop might
-          have moved or doesn't exist yet.
+          {loadError ||
+            "Check the link you entered. This MineYu store might have moved or doesn't exist yet."}
         </p>
       </div>
     );
