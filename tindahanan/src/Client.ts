@@ -15,7 +15,7 @@ export const stores: Record<string, Store> = {
     secondaryColor: "#c61818",
 
     status: "active",
-    plan: "starter",
+    plan: "free",
     createdAt: "2026-12-10T00:00:00Z",
     updatedAt: "2026-12-10T00:00:00Z",
     contacts: [

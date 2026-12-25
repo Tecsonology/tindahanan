@@ -1,7 +1,7 @@
 
 // ============================================
-// TINDAHANAN — Types
-// Tinda + Tahanan
+// MINEYU — Types
+// Multi-store ordering and management platform
 // ============================================
 
 // ---------- ID ----------
@@ -146,6 +146,8 @@ export interface ProductOptionSelection {
 
 export type StoreStatus = "active" | "paused" | "closed";
 
+export type StorePlan = "free" | "pro" | "business";
+
 export interface Store {
   id: ID;
   slug: string;
@@ -190,7 +192,7 @@ export interface Store {
   ownerName?: string;
   ownerPhone?: string;
   ownerEmail?: string;
-  plan: "starter" | "pro";
+  plan: StorePlan;
 
   createdAt: string;
   updatedAt: string;
@@ -291,7 +293,7 @@ export interface CartTotals {
   total: number;
 }
 
-// ---------- TINDAHANAN APP STATE ----------
+// ---------- MINEYU APP STATE ----------
 
 export interface TindahananState {
   stores: Store[];

@@ -22,6 +22,9 @@ import DashboardPage from "./pages/DashboardPage";
 import DashboardSectionPage from "./components/dashboard/DashboardSectionPage";
 import { DashboardStoreProvider } from "./components/dashboard/DashboardStoreContext";
 
+import NewProductPage from "./components/products/NewProductPage";
+import EditProductPage from "./components/products/EditProductPage";
+
 function App() {
   return (
     <BrowserRouter>
@@ -38,11 +41,15 @@ function App() {
 
         {/* PROTECTED ROUTES */}
         <Route element={<ProtectedRoute />}>
-          {/* DASHBOARD */}
           <Route path="/dashboard" element={<DashboardLayout />}>
             <Route index element={<DashboardPage />} />
             <Route path="store" element={<DashboardSectionPage />} />
             <Route path="products" element={<DashboardSectionPage />} />
+            <Route path="products/new" element={<NewProductPage />} />
+            <Route
+              path="products/:productId/edit"
+              element={<EditProductPage />}
+            />
             <Route path="categories" element={<DashboardSectionPage />} />
             <Route path="orders" element={<DashboardSectionPage />} />
             <Route path="customers" element={<DashboardSectionPage />} />

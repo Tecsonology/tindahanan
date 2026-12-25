@@ -2,6 +2,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useParams } from "react-router";
 import { getStoreBySlug } from "./helper/GetStoreBySlug";
+import { supabase } from "./lib/supabase";
 
 import type {
   Store,
@@ -17,6 +18,7 @@ function StorePage() {
   const [store, setStore] = useState<Store | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [ isSubmitting, setIsSubmitting ] = useState(false)
 
   // ============================================
   // STATE
@@ -485,89 +487,139 @@ function StorePage() {
   // SEND ORDER
   // ============================================
 
-  const handleSendOrder = async () => {
-    if (!store || cart.length === 0) return;
+  
+const handleSendOrder = async () => {
+  if (!store || cart.length === 0 || isSubmitting) return;
 
-    if (!customerName.trim()) {
-      setSendError("Please enter your name.");
-      setCheckoutStep(2);
-      return;
-    }
+  if (!customerName.trim()) {
+    setSendError("Please enter your name.");
+    setCheckoutStep(2);
+    return;
+  }
 
+  if (
+    deliveryMethod !== "pickup" &&
+    !deliveryAddress.trim()
+  ) {
+    setSendError("Please enter your complete delivery address.");
+    setCheckoutStep(3);
+    return;
+  }
+
+  if (!store.deliveryMethods.includes(deliveryMethod)) {
+    setSendError("Please select a valid delivery method.");
+    setCheckoutStep(3);
+    return;
+  }
+
+  if (
+    !store.payments.some(
+      (payment) => payment.method === paymentMethod
+    )
+  ) {
+    setSendError("Please select a valid payment method.");
+    setCheckoutStep(4);
+    return;
+  }
+
+  const hasInvalidStock = cart.some((item) => {
     if (
-      deliveryMethod !== "pickup" &&
-      !deliveryAddress.trim()
+      item.product.stock === undefined ||
+      item.product.stock === null
     ) {
-      setSendError("Please enter your complete delivery address.");
-      setCheckoutStep(3);
-      return;
+      return false;
     }
 
-    if (!store.deliveryMethods.includes(deliveryMethod)) {
-      setSendError("Please select a valid delivery method.");
-      setCheckoutStep(3);
-      return;
-    }
+    return (
+      getProductQuantity(item.product.id) >
+      item.product.stock
+    );
+  });
 
-    if (
-      !store.payments.some(
-        (payment) => payment.method === paymentMethod
-      )
-    ) {
-      setSendError("Please select a valid payment method.");
-      setCheckoutStep(4);
-      return;
-    }
+  if (hasInvalidStock) {
+    setSendError("Some items exceed the available stock.");
+    setCheckoutStep(1);
+    return;
+  }
 
-    const hasInvalidStock = cart.some((item) => {
-      if (
-        item.product.stock === undefined ||
-        item.product.stock === null
-      ) {
-        return false;
+  const primaryContact =
+    store.contacts.find((contact) => contact.isPrimary) ??
+    store.contacts[0];
+
+  const baseUrl = store.messengerUrl || primaryContact?.url;
+
+  if (!baseUrl) {
+    setSendError(
+      "This store has not configured a Messenger contact yet."
+    );
+    return;
+  }
+
+  setIsSubmitting(true);
+  setSendError("");
+
+  // Open a blank tab immediately to avoid popup blocking.
+  const messengerWindow = window.open("about:blank", "_blank");
+
+  try {
+    const { data, error } = await supabase.rpc(
+      "create_store_order",
+      {
+        p_store_id: store.id,
+        p_customer_name: customerName.trim(),
+        p_customer_phone: customerPhone.trim() || null,
+        p_delivery_method: deliveryMethod,
+        p_delivery_address:
+          deliveryMethod === "pickup"
+            ? null
+            : deliveryAddress.trim(),
+        p_payment_method: paymentMethod,
+        p_subtotal: subtotal,
+        p_delivery_fee: deliveryFee,
+        p_total: grandTotal,
+        p_notes: orderNote.trim() || null,
+        p_items: cart.map((item) => {
+          const unitPrice =
+            item.size?.price ?? item.product.price;
+
+          return {
+            product_id: item.product.id,
+            product_name: item.product.name,
+            size_name: item.size?.sizeName ?? null,
+            quantity: item.quantity,
+            unit_price: unitPrice,
+            subtotal: unitPrice * item.quantity,
+            item_note: item.note?.trim() || null,
+          };
+        }),
       }
+    );
 
-      return (
-        getProductQuantity(item.product.id) >
-        item.product.stock
-      );
-    });
-
-    if (hasInvalidStock) {
-      setSendError("Some items exceed the available stock.");
-      setCheckoutStep(1);
-      return;
+    if (error) {
+      throw error;
     }
 
-    const primaryContact =
-      store.contacts.find((contact) => contact.isPrimary) ??
-      store.contacts[0];
+    const savedOrder = Array.isArray(data) ? data[0] : data;
 
-    const baseUrl = store.messengerUrl || primaryContact?.url;
-
-    if (!baseUrl) {
-      setSendError(
-        "This store has not configured a Messenger contact yet."
-      );
-      return;
+    if (!savedOrder?.id || savedOrder.order_number == null) {
+      throw new Error("Order was not saved correctly.");
     }
 
-    const message = buildMessengerText();
+    // Include the generated order number in the Messenger message.
+    const message =
+      `${buildMessengerText()}\n\n` +
+      `ORDER NUMBER: #${savedOrder.order_number}`;
 
     const separator = baseUrl.includes("?") ? "&" : "?";
 
     const targetUrl =
       `${baseUrl}${separator}text=${encodeURIComponent(message)}`;
 
-    window.open(
-      targetUrl,
-      "_blank",
-      "noopener,noreferrer"
-    );
+    if (messengerWindow) {
+      messengerWindow.location.href = targetUrl;
+    }
 
-    setSendError("");
-    setIsCartOpen(false);
-
+    // Copy the order summary.
     try {
       await navigator.clipboard.writeText(message);
       setCopiedOrder(true);
@@ -578,7 +630,31 @@ function StorePage() {
     } catch {
       setCopiedOrder(false);
     }
-  };
+
+    // Clear the cart after a successful database save.
+    setCart([]);
+    setIsCartOpen(false);
+    setCheckoutStep(1);
+    setSendError("");
+
+    window.alert(
+      `Your order has been saved successfully!\n\nOrder Number: #${savedOrder.order_number}`
+    );
+  } catch (error) {
+    console.error("Order submission error:", error);
+
+    messengerWindow?.close();
+
+    setSendError(
+      error instanceof Error
+        ? error.message
+        : "Something went wrong while saving your order. Please try again."
+    );
+  } finally {
+    setIsSubmitting(false);
+  }
+};
+
 
   // ============================================
   // LOADING
@@ -1958,26 +2034,12 @@ function StorePage() {
                   </button>
                 ) : (
                   <button
-                    type="button"
-                    onClick={handleSendOrder}
-                    disabled={
-                      !customerName.trim() ||
-                      cart.length === 0 ||
-                      !store.deliveryMethods.includes(
-                        deliveryMethod
-                      ) ||
-                      !store.payments.some(
-                        (payment) =>
-                          payment.method === paymentMethod
-                      ) ||
-                      (deliveryMethod !== "pickup" &&
-                        !deliveryAddress.trim())
-                    }
-                    style={{ backgroundColor: brandColor }}
-                    className="flex-1 py-3.5 rounded-xl text-white font-bold text-sm disabled:opacity-40"
-                  >
-                    💬 Confirm & Send Order
-                  </button>
+  type="button"
+  onClick={handleSendOrder}
+  disabled={isSubmitting}
+>
+  {isSubmitting ? "Saving Order..." : "Send Order"}
+</button>
                 )}
               </div>
 

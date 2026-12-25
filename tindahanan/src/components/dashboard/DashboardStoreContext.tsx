@@ -47,8 +47,14 @@ export function DashboardStoreProvider({
   const [error, setError] = useState<string | null>(null);
 
   const setSelectedStore = (store: DashboardStore) => {
-    setSelectedStoreState(store);
-    localStorage.setItem(STORAGE_KEY, store.id);
+    const availableStore = stores.find(
+      (item) => item.id === store.id
+    );
+
+    if (!availableStore) return;
+
+    setSelectedStoreState(availableStore);
+    localStorage.setItem(STORAGE_KEY, availableStore.id);
   };
 
   const refreshStores = async () => {
@@ -70,47 +76,75 @@ export function DashboardStoreProvider({
         return;
       }
 
-      const { data, error: storeError } = await supabase
+      // Get stores directly owned by the user.
+      const { data: ownedStores, error: ownerError } = await supabase
+        .from("stores")
+        .select("id, owner_id, name, slug, logo, tagline, status")
+        .eq("owner_id", user.id);
+
+      if (ownerError) throw ownerError;
+
+      // Get stores where the user is a member.
+      const { data: memberships, error: memberError } = await supabase
         .from("store_members")
-        .select(`
-          role,
-          stores (
-            id,
-            owner_id,
-            name,
-            slug,
-            logo,
-            tagline,
-            status
-          )
-        `)
+        .select("store_id, role")
         .eq("user_id", user.id);
 
-      if (storeError) throw storeError;
+      if (memberError) throw memberError;
 
-      const availableStores: DashboardStore[] = (data ?? [])
-        .filter((membership) => membership.stores !== null)
-        .map((membership) => {
-          const store = membership.stores as unknown as Omit<
-            DashboardStore,
-            "role"
-          >;
+      const memberStoreIds = (memberships ?? [])
+        .map((membership) => membership.store_id)
+        .filter(
+          (id) => !(ownedStores ?? []).some((store) => store.id === id)
+        );
 
-          return {
-            ...store,
-            role: membership.role as DashboardStore["role"],
-          };
-        });
+      let memberStores: Omit<DashboardStore, "role">[] = [];
+
+      if (memberStoreIds.length > 0) {
+        const { data, error: storesError } = await supabase
+          .from("stores")
+          .select("id, owner_id, name, slug, logo, tagline, status")
+          .in("id", memberStoreIds);
+
+        if (storesError) throw storesError;
+
+        memberStores = (data ?? []) as Omit<
+          DashboardStore,
+          "role"
+        >[];
+      }
+
+      const owned: DashboardStore[] = (ownedStores ?? []).map(
+        (store) => ({
+          ...store,
+          role: "owner",
+        })
+      );
+
+      const members: DashboardStore[] = memberStores.map((store) => {
+        const membership = memberships?.find(
+          (item) => item.store_id === store.id
+        );
+
+        return {
+          ...store,
+          role: (membership?.role || "member") as DashboardStore["role"],
+        };
+      });
+
+      const availableStores = [...owned, ...members];
 
       setStores(availableStores);
 
+      // Restore the last selected store.
       const savedStoreId = localStorage.getItem(STORAGE_KEY);
 
       const previousSelection = availableStores.find(
         (store) => store.id === savedStoreId
       );
 
-      const nextStore = previousSelection || availableStores[0] || null;
+      const nextStore =
+        previousSelection || availableStores[0] || null;
 
       setSelectedStoreState(nextStore);
 
@@ -121,6 +155,7 @@ export function DashboardStoreProvider({
       }
     } catch (err) {
       console.error("Failed to load stores:", err);
+
       setError(
         err instanceof Error ? err.message : "Unable to load stores."
       );
