@@ -93,7 +93,7 @@ function StoreForm({ onSubmit, onCancel }: StoreFormProps) {
   const [status, setStatus] =
     useState<NewStore["status"]>("active");
   const [plan, setPlan] =
-    useState<NewStore["plan"]>("starter");
+    useState<NewStore["plan"]>("free");
   const [isFeatured, setIsFeatured] = useState(false);
 
   const toggleDelivery = (method: DeliveryMethod) => {
