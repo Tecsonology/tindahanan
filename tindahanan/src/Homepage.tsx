@@ -52,6 +52,13 @@ function HomePage() {
             >
               Create Your Shop
             </a>
+
+            <a
+              href="/login"
+              className="text-xs sm:text-sm font-bold px-4 py-2 rounded-xl bg-green-500 hover:bg-orange-700 text-white shadow-sm transition"
+            >
+              Login / Signup
+            </a>
           </div>
         </div>
       </header>

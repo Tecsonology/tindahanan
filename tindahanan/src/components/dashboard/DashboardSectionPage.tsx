@@ -17,13 +17,15 @@ import {
   X,
   Bell,
   Pencil,
-  Trash2
+  Trash2,
 } from "lucide-react";
 
 import type { ElementType } from "react";
 
 import { supabase } from "../../lib/supabase";
 import { useDashboardStore } from "../../components/dashboard/DashboardStoreContext";
+import MyStoreSection from "../store/MyStoreSection";
+import AnalyticsSection from "../analytics/AnalyticsSection";
 
 // ============================================
 // TYPES
@@ -285,12 +287,21 @@ function DashboardSectionPage() {
   const [categories, setCategories] = useState<Category[]>([]);
 
   const [productToDelete, setProductToDelete] =
-  useState<ProductWithDetails | null>(null);
+    useState<ProductWithDetails | null>(null);
 
-const [deletingProductId, setDeletingProductId] =
-  useState<string | null>(null);
+  const [deletingProductId, setDeletingProductId] =
+    useState<string | null>(null);
 
-const [deleteError, setDeleteError] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+
+  const [categoryToDelete, setCategoryToDelete] =
+    useState<Category | null>(null);
+
+  const [deletingCategoryId, setDeletingCategoryId] =
+    useState<string | null>(null);
+
+  const [deleteCategoryError, setDeleteCategoryError] = useState("");
+
   // ==========================================
   // ORDER STATES
   // ==========================================
@@ -338,6 +349,7 @@ const [deleteError, setDeleteError] = useState("");
         return;
       }
 
+      // Analytics loads its own data.
       if (!["products", "categories", "orders"].includes(sectionKey)) {
         setLoading(false);
         setError("");
@@ -582,9 +594,7 @@ const [deleteError, setDeleteError] = useState("");
             id: String(rawOrder.id),
             store_id: String(rawOrder.store_id),
             order_number: Number(rawOrder.order_number),
-            customer_name: String(
-              rawOrder.customer_name ?? "Customer"
-            ),
+            customer_name: String(rawOrder.customer_name ?? "Customer"),
             customer_phone: rawOrder.customer_phone
               ? String(rawOrder.customer_phone)
               : null,
@@ -605,9 +615,7 @@ const [deleteError, setDeleteError] = useState("");
             total: Number(rawOrder.total ?? 0),
             notes: rawOrder.notes ? String(rawOrder.notes) : null,
             status: String(rawOrder.status ?? "pending"),
-            payment_status: String(
-              rawOrder.payment_status ?? "unpaid"
-            ),
+            payment_status: String(rawOrder.payment_status ?? "unpaid"),
             is_read: false,
             created_at: String(
               rawOrder.created_at ?? new Date().toISOString()
@@ -622,9 +630,7 @@ const [deleteError, setDeleteError] = useState("");
               (order) => order.id === formattedOrder.id
             );
 
-            if (alreadyExists) {
-              return currentOrders;
-            }
+            if (alreadyExists) return currentOrders;
 
             return [formattedOrder, ...currentOrders].sort(
               (a, b) =>
@@ -844,57 +850,114 @@ const [deleteError, setDeleteError] = useState("");
   };
 
   // ==========================================
+  // DELETE PRODUCT
+  // ==========================================
+
+  const handleDeleteProduct = async () => {
+    if (!selectedStore || !productToDelete) return;
+
+    const product = productToDelete;
+
+    try {
+      setDeletingProductId(product.id);
+      setDeleteError("");
+
+      const { data, error: deleteProductError } = await supabase
+        .from("products")
+        .delete()
+        .eq("id", product.id)
+        .eq("store_id", selectedStore.id)
+        .select("id");
+
+      if (deleteProductError) throw deleteProductError;
+
+      if (!data || data.length === 0) {
+        throw new Error(
+          "Product was not deleted. Check your permissions or whether the product still exists."
+        );
+      }
+
+      setProducts((current) =>
+        current.filter((item) => item.id !== product.id)
+      );
+
+      setProductToDelete(null);
+    } catch (err) {
+      console.error("Failed to delete product:", err);
+
+      setDeleteError(
+        err instanceof Error
+          ? err.message
+          : "Unable to delete product."
+      );
+    } finally {
+      setDeletingProductId(null);
+    }
+  };
+
+  // ==========================================
+  // DELETE CATEGORY
+  // ==========================================
+
+  const handleDeleteCategory = async () => {
+    if (!selectedStore || !categoryToDelete) return;
+
+    const category = categoryToDelete;
+
+    try {
+      setDeletingCategoryId(category.id);
+      setDeleteCategoryError("");
+
+      const { count, error: countError } = await supabase
+        .from("products")
+        .select("id", { count: "exact", head: true })
+        .eq("store_id", selectedStore.id)
+        .eq("category_id", category.id);
+
+      if (countError) throw countError;
+
+      if ((count ?? 0) > 0) {
+        throw new Error(
+          `This category has ${count} product(s) assigned to it. Move or remove those products from this category before deleting it.`
+        );
+      }
+
+      const { data, error: deleteError } = await supabase
+        .from("categories")
+        .delete()
+        .eq("id", category.id)
+        .eq("store_id", selectedStore.id)
+        .select("id");
+
+      if (deleteError) throw deleteError;
+
+      if (!data || data.length === 0) {
+        throw new Error(
+          "Category was not deleted. Check your permissions or whether the category still exists."
+        );
+      }
+
+      setCategories((current) =>
+        current.filter((item) => item.id !== category.id)
+      );
+
+      setCategoryToDelete(null);
+    } catch (err) {
+      console.error("Failed to delete category:", err);
+
+      setDeleteCategoryError(
+        err instanceof Error
+          ? err.message
+          : "Unable to delete category."
+      );
+    } finally {
+      setDeletingCategoryId(null);
+    }
+  };
+
+  // ==========================================
   // INVALID SECTION
   // ==========================================
-
-  // ==========================================
-// DELETE PRODUCT
-// ==========================================
-
-const handleDeleteProduct = async () => {
-  if (!selectedStore || !productToDelete) return;
-
-  const product = productToDelete;
-
-  try {
-    setDeletingProductId(product.id);
-    setDeleteError("");
-
-    // Delete the product.
-    // Its product_sizes should be configured with ON DELETE CASCADE.
-    const { data, error: deleteProductError } = await supabase
-      .from("products")
-      .delete()
-      .eq("id", product.id)
-      .eq("store_id", selectedStore.id)
-      .select("id");
-
-    if (deleteProductError) throw deleteProductError;
-
-    if (!data || data.length === 0) {
-      throw new Error(
-        "Product was not deleted. Check your permissions or whether the product still exists."
-      );
-    }
-
-    // Update the product list after successful deletion.
-    setProducts((current) =>
-      current.filter((item) => item.id !== product.id)
-    );
-
-    setProductToDelete(null);
-  } catch (err) {
-    console.error("Failed to delete product:", err);
-
-    setDeleteError(
-      err instanceof Error
-        ? err.message
-        : "Unable to delete product."
-    );
-  } finally {
-    setDeletingProductId(null);
-  }
-};
 
   if (!section) {
     return <div>Section not found.</div>;
@@ -1076,31 +1139,29 @@ const handleDeleteProduct = async () => {
                     </div>
                   )}
 
-                  {/* EDIT PRODUCT BUTTON */}
-                  {/* PRODUCT ACTIONS */}
-<div className="mt-5 pt-4 border-t border-gray-100 grid grid-cols-2 gap-2">
-  <Link
-    to={`/dashboard/products/${product.id}/edit?storeId=${encodeURIComponent(
-      selectedStore!.id
-    )}`}
-    className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-orange-200 text-orange-600 hover:bg-orange-50 text-sm font-semibold transition-colors"
-  >
-    <Pencil size={15} />
-    Edit
-  </Link>
+                  <div className="mt-5 pt-4 border-t border-gray-100 grid grid-cols-2 gap-2">
+                    <Link
+                      to={`/dashboard/products/${product.id}/edit?storeId=${encodeURIComponent(
+                        selectedStore!.id
+                      )}`}
+                      className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-orange-200 text-orange-600 hover:bg-orange-50 text-sm font-semibold transition-colors"
+                    >
+                      <Pencil size={15} />
+                      Edit
+                    </Link>
 
-  <button
-    type="button"
-    onClick={() => {
-      setDeleteError("");
-      setProductToDelete(product);
-    }}
-    className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-sm font-semibold transition-colors"
-  >
-    <Trash2 size={15} />
-    Delete
-  </button>
-</div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteError("");
+                        setProductToDelete(product);
+                      }}
+                      className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-sm font-semibold transition-colors"
+                    >
+                      <Trash2 size={15} />
+                      Delete
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -1149,28 +1210,68 @@ const handleDeleteProduct = async () => {
           {categories.map((category) => (
             <div
               key={category.id}
-              className="flex items-center gap-4 p-4 border border-gray-100 rounded-xl hover:bg-gray-50 transition-colors"
+              className="bg-white border border-gray-100 rounded-xl p-4 hover:shadow-md transition-shadow"
             >
-              {category.image_url ? (
-                <img
-                  src={category.image_url}
-                  alt={category.name}
-                  className="w-14 h-14 rounded-xl object-cover"
-                />
-              ) : (
-                <div className="w-14 h-14 rounded-xl bg-orange-50 text-orange-500 flex items-center justify-center">
-                  <Tags size={23} />
+              <div className="flex items-center gap-4">
+                {category.image_url ? (
+                  <img
+                    src={category.image_url}
+                    alt={category.name}
+                    className="w-14 h-14 rounded-xl object-cover shrink-0"
+                  />
+                ) : (
+                  <div className="w-14 h-14 rounded-xl bg-orange-50 text-orange-500 flex items-center justify-center shrink-0">
+                    <Tags size={23} />
+                  </div>
+                )}
+
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-semibold text-gray-800 truncate">
+                    {category.name}
+                  </h3>
+
+                  <p className="text-xs text-gray-400 mt-1">
+                    {category.is_active ? (
+                      <span className="text-green-600 font-medium">
+                        Active
+                      </span>
+                    ) : (
+                      <span className="text-gray-400">
+                        Inactive
+                      </span>
+                    )}
+                  </p>
+
+                  {category.description && (
+                    <p className="text-xs text-gray-400 mt-1 line-clamp-1">
+                      {category.description}
+                    </p>
+                  )}
                 </div>
-              )}
+              </div>
 
-              <div className="min-w-0">
-                <h3 className="font-semibold text-gray-800 truncate">
-                  {category.name}
-                </h3>
+              <div className="mt-4 pt-3 border-t border-gray-100 grid grid-cols-2 gap-2">
+                <Link
+                  to={`/dashboard/categories/${category.id}/edit?storeId=${encodeURIComponent(
+                    selectedStore!.id
+                  )}`}
+                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-orange-200 text-orange-600 hover:bg-orange-50 text-sm font-semibold transition-colors"
+                >
+                  <Pencil size={15} />
+                  Edit
+                </Link>
 
-                <p className="text-xs text-gray-400 mt-1">
-                  {category.is_active ? "Active" : "Inactive"}
-                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteCategoryError("");
+                    setCategoryToDelete(category);
+                  }}
+                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-sm font-semibold transition-colors"
+                >
+                  <Trash2 size={15} />
+                  Delete
+                </button>
               </div>
             </div>
           ))}
@@ -1201,7 +1302,6 @@ const handleDeleteProduct = async () => {
 
     return (
       <div className="space-y-6">
-        {/* Statistics */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-orange-50 rounded-2xl p-5">
             <p className="text-sm text-orange-600">Total Orders</p>
@@ -1235,7 +1335,6 @@ const handleDeleteProduct = async () => {
           </div>
         </div>
 
-        {/* Search and filters */}
         <div className="flex flex-col sm:flex-row gap-3">
           <input
             type="text"
@@ -1263,7 +1362,6 @@ const handleDeleteProduct = async () => {
           </select>
         </div>
 
-        {/* Orders list */}
         {filteredOrders.length === 0 ? (
           <div className="text-center py-16">
             <div className="w-14 h-14 rounded-2xl bg-orange-50 text-orange-500 flex items-center justify-center mx-auto mb-4">
@@ -1301,7 +1399,6 @@ const handleDeleteProduct = async () => {
                       : "border-gray-100 bg-white"
                   }`}
                 >
-                  {/* Order summary */}
                   <div className="p-5">
                     <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                       <div className="min-w-0">
@@ -1368,10 +1465,8 @@ const handleDeleteProduct = async () => {
                     </div>
                   </div>
 
-                  {/* Expanded order details */}
                   {isExpanded && (
                     <div className="border-t border-gray-100 bg-gray-50 p-5 space-y-6">
-                      {/* Customer and delivery */}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                         <div>
                           <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wide mb-3">
@@ -1408,7 +1503,6 @@ const handleDeleteProduct = async () => {
                         </div>
                       </div>
 
-                      {/* Purchased products */}
                       <div>
                         <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wide mb-3">
                           Ordered Products
@@ -1457,7 +1551,6 @@ const handleDeleteProduct = async () => {
                         )}
                       </div>
 
-                      {/* Order summary */}
                       <div className="bg-white rounded-xl p-4 space-y-2">
                         <div className="flex justify-between text-sm">
                           <span className="text-gray-500">Subtotal</span>
@@ -1497,7 +1590,6 @@ const handleDeleteProduct = async () => {
                         )}
                       </div>
 
-                      {/* Status controls */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                           <label className="block text-xs font-semibold text-gray-500 mb-2">
@@ -1590,7 +1682,8 @@ const handleDeleteProduct = async () => {
 
   return (
     <div className="space-y-7">
-      {/* Header */}
+      {/* HEADER */}
+
       <div>
         <Link
           to="/dashboard"
@@ -1623,7 +1716,8 @@ const handleDeleteProduct = async () => {
             </div>
           </div>
 
-          {/* Visit selected store */}
+          {/* VISIT STORE */}
+
           {sectionKey === "store" && selectedStore && (
             <Link
               to={`/t/${encodeURIComponent(selectedStore.slug)}`}
@@ -1636,7 +1730,8 @@ const handleDeleteProduct = async () => {
             </Link>
           )}
 
-          {/* Add Product */}
+          {/* ADD PRODUCT */}
+
           {sectionKey === "products" && selectedStore && (
             <Link
               to={`/dashboard/products/new?storeId=${encodeURIComponent(
@@ -1649,7 +1744,8 @@ const handleDeleteProduct = async () => {
             </Link>
           )}
 
-          {/* Add Category */}
+          {/* ADD CATEGORY */}
+
           {sectionKey === "categories" && selectedStore && (
             <Link
               to={`/dashboard/categories/new?storeId=${encodeURIComponent(
@@ -1665,6 +1761,7 @@ const handleDeleteProduct = async () => {
       </div>
 
       {/* REALTIME NEW ORDER NOTIFICATION */}
+
       {sectionKey === "orders" && newOrderNotification && (
         <div
           role="alert"
@@ -1697,7 +1794,8 @@ const handleDeleteProduct = async () => {
         </div>
       )}
 
-      {/* No selected store */}
+      {/* NO SELECTED STORE */}
+
       {!storeLoading && !selectedStore ? (
         <div className="bg-white border border-gray-100 rounded-2xl p-10 text-center">
           <Store
@@ -1715,29 +1813,45 @@ const handleDeleteProduct = async () => {
         </div>
       ) : (
         <>
-          {/* Products */}
+          {/* MY STORE */}
+
+          {sectionKey === "store" && selectedStore && (
+            <MyStoreSection />
+          )}
+
+          {/* PRODUCTS */}
+
           {sectionKey === "products" && (
             <div className="bg-white border border-gray-100 rounded-2xl p-5 md:p-8">
               {renderProducts()}
             </div>
           )}
 
-          {/* Categories */}
+          {/* CATEGORIES */}
+
           {sectionKey === "categories" && (
             <div className="bg-white border border-gray-100 rounded-2xl p-5 md:p-8">
               {renderCategories()}
             </div>
           )}
 
-          {/* Orders */}
+          {/* ORDERS */}
+
           {sectionKey === "orders" && (
             <div className="bg-white border border-gray-100 rounded-2xl p-5 md:p-8">
               {renderOrders()}
             </div>
           )}
 
-          {/* Other sections */}
-          {!["products", "categories", "orders"].includes(sectionKey) && (
+          {/* ANALYTICS */}
+
+          {sectionKey === "analytics" && (
+            <AnalyticsSection />
+          )}
+
+          {/* OTHER SECTIONS */}
+
+          {!["store", "products", "categories", "orders", "analytics"].includes(sectionKey) && (
             <div className="bg-white border border-gray-100 rounded-2xl p-6 md:p-8">
               <div className="flex items-center gap-3 mb-6">
                 <div className="w-2 h-2 bg-orange-500 rounded-full" />
@@ -1783,86 +1897,175 @@ const handleDeleteProduct = async () => {
           )}
         </>
       )}
-      {/* DELETE PRODUCT CONFIRMATION */}
-{productToDelete && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-    <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-      <div className="mb-5 flex items-center justify-between">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600">
-          <Trash2 size={23} />
-        </div>
 
-        <button
-          type="button"
-          disabled={!!deletingProductId}
-          onClick={() => {
-            setProductToDelete(null);
-            setDeleteError("");
-          }}
-          className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50"
-          aria-label="Close dialog"
-        >
-          <X size={20} />
-        </button>
-      </div>
+      {/* ======================================
+          DELETE PRODUCT CONFIRMATION
+      ====================================== */}
 
-      <h2 className="text-lg font-bold text-gray-900">
-        Delete Product?
-      </h2>
+      {productToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-5 flex items-center justify-between">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600">
+                <Trash2 size={23} />
+              </div>
 
-      <p className="mt-2 text-sm leading-6 text-gray-500">
-        Are you sure you want to delete{" "}
-        <span className="font-semibold text-gray-800">
-          {productToDelete.name}
-        </span>
-        ?
-      </p>
+              <button
+                type="button"
+                disabled={!!deletingProductId}
+                onClick={() => {
+                  setProductToDelete(null);
+                  setDeleteError("");
+                }}
+                className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50"
+                aria-label="Close dialog"
+              >
+                <X size={20} />
+              </button>
+            </div>
 
-      <p className="mt-2 text-xs text-red-500">
-        This action cannot be undone.
-      </p>
+            <h2 className="text-lg font-bold text-gray-900">
+              Delete Product?
+            </h2>
 
-      {deleteError && (
-        <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600">
-          {deleteError}
+            <p className="mt-2 text-sm leading-6 text-gray-500">
+              Are you sure you want to delete{" "}
+              <span className="font-semibold text-gray-800">
+                {productToDelete.name}
+              </span>
+              ?
+            </p>
+
+            <p className="mt-2 text-xs text-red-500">
+              This action cannot be undone.
+            </p>
+
+            {deleteError && (
+              <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={!!deletingProductId}
+                onClick={() => {
+                  setProductToDelete(null);
+                  setDeleteError("");
+                }}
+                className="rounded-xl border border-gray-200 px-4 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                disabled={!!deletingProductId}
+                onClick={() => void handleDeleteProduct()}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-500 px-4 py-3 text-sm font-semibold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {deletingProductId === productToDelete.id ? (
+                  <>
+                    <RefreshCw size={15} className="animate-spin" />
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={15} />
+                    Delete Product
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
-      <div className="mt-6 grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          disabled={!!deletingProductId}
-          onClick={() => {
-            setProductToDelete(null);
-            setDeleteError("");
-          }}
-          className="rounded-xl border border-gray-200 px-4 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
-        >
-          Cancel
-        </button>
+      {/* ======================================
+          DELETE CATEGORY CONFIRMATION
+      ====================================== */}
 
-        <button
-          type="button"
-          disabled={!!deletingProductId}
-          onClick={() => void handleDeleteProduct()}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-500 px-4 py-3 text-sm font-semibold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {deletingProductId === productToDelete.id ? (
-            <>
-              <RefreshCw size={15} className="animate-spin" />
-              Deleting...
-            </>
-          ) : (
-            <>
-              <Trash2 size={15} />
-              Delete Product
-            </>
-          )}
-        </button>
-      </div>
-    </div>
-  </div>
-)}
+      {categoryToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-5 flex items-center justify-between">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600">
+                <Trash2 size={23} />
+              </div>
+
+              <button
+                type="button"
+                disabled={!!deletingCategoryId}
+                onClick={() => {
+                  setCategoryToDelete(null);
+                  setDeleteCategoryError("");
+                }}
+                className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50"
+                aria-label="Close dialog"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <h2 className="text-lg font-bold text-gray-900">
+              Delete Category?
+            </h2>
+
+            <p className="mt-2 text-sm leading-6 text-gray-500">
+              Are you sure you want to delete{" "}
+              <span className="font-semibold text-gray-800">
+                {categoryToDelete.name}
+              </span>
+              ?
+            </p>
+
+            <p className="mt-2 text-xs text-gray-500">
+              Categories with assigned products cannot be deleted.
+              This action cannot be undone.
+            </p>
+
+            {deleteCategoryError && (
+              <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+                {deleteCategoryError}
+              </div>
+            )}
+
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={!!deletingCategoryId}
+                onClick={() => {
+                  setCategoryToDelete(null);
+                  setDeleteCategoryError("");
+                }}
+                className="rounded-xl border border-gray-200 px-4 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                disabled={!!deletingCategoryId}
+                onClick={() => void handleDeleteCategory()}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-500 px-4 py-3 text-sm font-semibold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {deletingCategoryId === categoryToDelete.id ? (
+                  <>
+                    <RefreshCw size={15} className="animate-spin" />
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={15} />
+                    Delete Category
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

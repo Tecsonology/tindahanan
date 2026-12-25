@@ -22,8 +22,15 @@ export interface DashboardStore {
 
 interface DashboardStoreContextType {
   stores: DashboardStore[];
+
+  // Individual store selection for store management pages.
   selectedStore: DashboardStore | null;
   setSelectedStore: (store: DashboardStore) => void;
+
+  // Separate selection for the Overview dashboard.
+  overviewStoreId: string;
+  setOverviewStoreId: (storeId: string) => void;
+
   loading: boolean;
   error: string | null;
   refreshStores: () => Promise<void>;
@@ -33,6 +40,7 @@ const DashboardStoreContext =
   createContext<DashboardStoreContextType | undefined>(undefined);
 
 const STORAGE_KEY = "mineyu_selected_store";
+const OVERVIEW_STORAGE_KEY = "mineyu_overview_store";
 
 export function DashboardStoreProvider({
   children,
@@ -40,12 +48,17 @@ export function DashboardStoreProvider({
   children: ReactNode;
 }) {
   const [stores, setStores] = useState<DashboardStore[]>([]);
+
   const [selectedStore, setSelectedStoreState] =
     useState<DashboardStore | null>(null);
+
+  const [overviewStoreId, setOverviewStoreIdState] =
+    useState<string>("all");
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Individual store selection.
   const setSelectedStore = (store: DashboardStore) => {
     const availableStore = stores.find(
       (item) => item.id === store.id
@@ -55,6 +68,20 @@ export function DashboardStoreProvider({
 
     setSelectedStoreState(availableStore);
     localStorage.setItem(STORAGE_KEY, availableStore.id);
+  };
+
+  // Overview selection: "all" or a specific store ID.
+  const setOverviewStoreId = (storeId: string) => {
+    if (storeId !== "all") {
+      const availableStore = stores.some(
+        (store) => store.id === storeId
+      );
+
+      if (!availableStore) return;
+    }
+
+    setOverviewStoreIdState(storeId);
+    localStorage.setItem(OVERVIEW_STORAGE_KEY, storeId);
   };
 
   const refreshStores = async () => {
@@ -72,7 +99,11 @@ export function DashboardStoreProvider({
       if (!user) {
         setStores([]);
         setSelectedStoreState(null);
+        setOverviewStoreIdState("all");
+
         localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(OVERVIEW_STORAGE_KEY);
+
         return;
       }
 
@@ -136,7 +167,7 @@ export function DashboardStoreProvider({
 
       setStores(availableStores);
 
-      // Restore the last selected store.
+      // Restore the individual store selection.
       const savedStoreId = localStorage.getItem(STORAGE_KEY);
 
       const previousSelection = availableStores.find(
@@ -153,6 +184,26 @@ export function DashboardStoreProvider({
       } else {
         localStorage.removeItem(STORAGE_KEY);
       }
+
+      // Restore Overview selection.
+      // Defaults to All Stores.
+      const savedOverviewId =
+        localStorage.getItem(OVERVIEW_STORAGE_KEY);
+
+      const validOverviewSelection =
+        savedOverviewId === "all" ||
+        availableStores.some((store) => store.id === savedOverviewId);
+
+      const nextOverviewId = validOverviewSelection
+        ? savedOverviewId || "all"
+        : "all";
+
+      setOverviewStoreIdState(nextOverviewId);
+
+      localStorage.setItem(
+        OVERVIEW_STORAGE_KEY,
+        nextOverviewId
+      );
     } catch (err) {
       console.error("Failed to load stores:", err);
 
@@ -186,6 +237,10 @@ export function DashboardStoreProvider({
         stores,
         selectedStore,
         setSelectedStore,
+
+        overviewStoreId,
+        setOverviewStoreId,
+
         loading,
         error,
         refreshStores,
