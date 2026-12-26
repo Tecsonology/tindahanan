@@ -144,7 +144,7 @@ export interface ProductOptionSelection {
   option: string;
 }
 
-export type StoreStatus = "active" | "paused" | "closed";
+export type StoreStatus = "active" | "paused" | "closed" | "suspended";
 
 export type StorePlan = "free" | "pro" | "business";
 

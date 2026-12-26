@@ -21,11 +21,17 @@ import DashboardLayout from "./components/dashboard/DashboardLayout";
 import DashboardPage from "./pages/DashboardPage";
 import DashboardSectionPage from "./components/dashboard/DashboardSectionPage";
 import { DashboardStoreProvider } from "./components/dashboard/DashboardStoreContext";
+
 import NewCategoryPage from "./components/categories/NewCategoryPage";
 import EditCategoryPage from "./components/categories/EditCategoryPage";
+import KitchenDisplay from "./components/kitchen/KitchenDisplay";
 
 import NewProductPage from "./components/products/NewProductPage";
 import EditProductPage from "./components/products/EditProductPage";
+import SuperAdminDashboard from "./components/super-admin/SuperAdminDashboard";
+
+// SUPER ADMIN
+
 
 function App() {
   return (
@@ -43,26 +49,37 @@ function App() {
 
         {/* PROTECTED ROUTES */}
         <Route element={<ProtectedRoute />}>
+          {/* STORE OWNER DASHBOARD */}
           <Route path="/dashboard" element={<DashboardLayout />}>
             <Route index element={<DashboardPage />} />
             <Route path="store" element={<DashboardSectionPage />} />
+
             <Route path="products" element={<DashboardSectionPage />} />
             <Route path="products/new" element={<NewProductPage />} />
             <Route
               path="products/:productId/edit"
               element={<EditProductPage />}
             />
+
             <Route path="categories" element={<DashboardSectionPage />} />
             <Route path="categories/new" element={<NewCategoryPage />} />
             <Route
               path="categories/:categoryId/edit"
               element={<EditCategoryPage />}
             />
+
             <Route path="orders" element={<DashboardSectionPage />} />
+            <Route path="kitchen" element={<KitchenDisplay />} />
             <Route path="customers" element={<DashboardSectionPage />} />
             <Route path="analytics" element={<DashboardSectionPage />} />
             <Route path="settings" element={<DashboardSectionPage />} />
           </Route>
+
+          {/* SUPER ADMIN DASHBOARD */}
+          <Route
+            path="/super-admin"
+            element={<SuperAdminDashboard />}
+          />
 
           {/* CREATE STORE */}
           <Route

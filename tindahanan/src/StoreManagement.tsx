@@ -34,6 +34,7 @@ function StoreManagement() {
         active: "active",
         paused: "inactive",
         closed: "suspended",
+        suspended: "suspended"
       };
 
       const { error: insertError } = await supabase

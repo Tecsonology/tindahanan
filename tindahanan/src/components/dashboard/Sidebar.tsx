@@ -12,6 +12,7 @@ import {
   X,
   Sparkles,
   ChevronRight,
+  ChefHat,
 } from "lucide-react";
 
 import StoreSelector from "./StoreSelector";
@@ -35,6 +36,11 @@ const navigation = [
       { name: "Products", path: "/dashboard/products", icon: Package },
       { name: "Categories", path: "/dashboard/categories", icon: Tags },
       { name: "Orders", path: "/dashboard/orders", icon: ShoppingCart },
+      {
+        name: "Kitchen Display",
+        path: "/dashboard/kitchen",
+        icon: ChefHat,
+      },
       { name: "Customers", path: "/dashboard/customers", icon: Users },
     ],
   },
@@ -134,7 +140,6 @@ function DashboardSidebar({ open, onClose }: DashboardSidebarProps) {
                     >
                       {({ isActive }) => (
                         <>
-                          {/* Active left pill */}
                           {isActive && (
                             <span
                               className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-orange-500"

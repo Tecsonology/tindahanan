@@ -591,6 +591,21 @@ function StorePage() {
     );
   }
 
+  if (store && store.status === "suspended") {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 p-5">
+      <div className="text-center max-w-md">
+        <h1 className="text-2xl font-bold text-gray-900">
+          Store Temporarily Unavailable
+        </h1>
+        <p className="text-gray-500 mt-2">
+          This store is currently unavailable. Please check again later.
+        </p>
+      </div>
+    </div>
+  );
+}
+
   // ============================================
   // ERROR / 404
   // ============================================
