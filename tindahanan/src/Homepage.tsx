@@ -1,347 +1,732 @@
-import { useState } from "react"
 import { Link } from "react-router"
+import {
+  ArrowRight,
+  BarChart3,
+  Check,
+  ChevronRight,
+  ClipboardList,
+  Layers3,
+  LayoutDashboard,
+  Menu,
+  MessageCircle,
+  Package,
+  Palette,
+  Plus,
+  Search,
+  ShoppingBag,
+  Smartphone,
+  Store,
+  Truck,
+  Users,
+  Wallet,
+  X,
+} from "lucide-react"
+import { useState } from "react"
+import herobg from "./../public/herobg1.png"
 
 function HomePage() {
-  const [searchTerm, setSearchTerm] = useState("")
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
-  // Extract unique cities from active stores for quick discovery
+  const features = [
+    {
+      icon: Store,
+      title: "Manage multiple stores",
+      description:
+        "Create and manage separate storefronts from one account. Keep each store's products, categories, and orders organized.",
+    },
+    {
+      icon: Package,
+      title: "Products and categories",
+      description:
+        "Organize your catalog, add product details, set prices and sizes, and arrange items into clear categories.",
+    },
+    {
+      icon: Palette,
+      title: "Your own digital menu",
+      description:
+        "Give every store a shareable public page with your branding, product photos, menu, and store information.",
+    },
+    {
+      icon: ClipboardList,
+      title: "Order management",
+      description:
+        "View incoming orders in your dashboard and keep track of their progress as you prepare and fulfill them.",
+    },
+    {
+      icon: MessageCircle,
+      title: "Messenger ordering",
+      description:
+        "Let customers build their order from your menu and send an organized order summary through Messenger.",
+    },
+    {
+      icon: BarChart3,
+      title: "Store analytics",
+      description:
+        "Review store performance and order activity through your dashboard's analytics tools.",
+    },
+  ]
 
-
-  // Filter & sort featured stores first
-
+  const steps = [
+    {
+      number: "01",
+      title: "Create your store",
+      description:
+        "Set up your store profile, add your logo and details, and create a public shop link.",
+    },
+    {
+      number: "02",
+      title: "Build your menu",
+      description:
+        "Add products, categories, prices, sizes, photos, payment methods, and available delivery options.",
+    },
+    {
+      number: "03",
+      title: "Share and receive orders",
+      description:
+        "Share your menu link with customers. They can browse, add items to their cart, and submit their order.",
+    },
+    {
+      number: "04",
+      title: "Manage your business",
+      description:
+        "Handle orders, update order status, and review your store activity from your MineYu dashboard.",
+    },
+  ]
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900 selection:bg-orange-200">
-      {/* 1. NAVBAR */}
-      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-stone-200/80">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2.5">
-              <img src="/icon.png" alt="MineYu logo" className="w-10 h-10 object-contain" />
-            <div className="leading-none">
-              <span className="font-black text-xl tracking-tight text-stone-950">
-                MineYu
-              </span>
-              <span className="block text-[10px] font-semibold uppercase tracking-widest text-stone-400">
-                Your Online Shop, Made Simple
-              </span>
-            </div>
+    <div className="min-h-screen overflow-hidden bg-[#faf9f6] text-stone-900 selection:bg-emerald-200">
+      {/* NAVIGATION */}
+      <header className="sticky top-0 z-50 border-b border-stone-200/70 bg-[#faf9f6]/90 backdrop-blur-xl">
+        <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 sm:px-8">
+          <Link to="/" className="flex items-center gap-3">
+            <img
+              src="/icon.png"
+              alt="MineYu logo"
+              className="h-10 w-10 object-contain"
+            />
+            <span className="text-[23px] font-black tracking-[-0.06em] text-stone-950">
+              MineYu
+            </span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-semibold text-stone-600">
-            <a href="#shops" className="hover:text-stone-900 transition">
-              Explore Shops
+          <nav className="hidden items-center gap-8 text-[13px] font-semibold text-stone-600 md:flex">
+            <a href="#features" className="transition hover:text-emerald-800">
+              Features
             </a>
-            <a href="#how-it-works" className="hover:text-stone-900 transition">
-              How It Works
+            <a href="#how-it-works" className="transition hover:text-emerald-800">
+              How it works
             </a>
-            <a href="#pricing" className="hover:text-stone-900 transition">
-              Pricing
+            <a href="#for-businesses" className="transition hover:text-emerald-800">
+              Who it&apos;s for
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
-            <a
-              href="#shops"
-              className="hidden sm:inline-flex text-xs font-bold px-3.5 py-2 rounded-xl text-stone-700 hover:bg-stone-100 transition"
+          <div className="hidden items-center gap-3 md:flex">
+            <Link
+              to="/login"
+              className="rounded-xl px-4 py-2.5 text-sm font-bold text-stone-700 transition hover:bg-stone-100"
             >
-              Browse Stores
-            </a>
-            <a
-              href="#pricing"
-              className="text-xs sm:text-sm font-bold px-4 py-2 rounded-xl bg-stone-900 hover:bg-orange-700 text-white shadow-sm transition"
+              Log in
+            </Link>
+            <Link
+              to="/createStore"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#174b38] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-950/10 transition hover:bg-[#103b2c]"
             >
-              Create Your Shop
-            </a>
-
-            <a
-              href="/login"
-              className="text-xs sm:text-sm font-bold px-4 py-2 rounded-xl bg-green-500 hover:bg-orange-700 text-white shadow-sm transition"
-            >
-              Login / Signup
-            </a>
+              Get started <ArrowRight size={16} />
+            </Link>
           </div>
+
+          <button
+            type="button"
+            aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={mobileMenuOpen}
+            onClick={() => setMobileMenuOpen((open) => !open)}
+            className="rounded-xl border border-stone-200 p-2.5 text-stone-700 md:hidden"
+          >
+            {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
         </div>
+
+        {mobileMenuOpen && (
+          <div className="border-t border-stone-200 bg-[#faf9f6] px-5 py-4 md:hidden">
+            <nav className="flex flex-col gap-1 text-sm font-semibold text-stone-700">
+              <a
+                href="#features"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg px-3 py-3 hover:bg-stone-100"
+              >
+                Features
+              </a>
+              <a
+                href="#how-it-works"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg px-3 py-3 hover:bg-stone-100"
+              >
+                How it works
+              </a>
+              <a
+                href="#for-businesses"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg px-3 py-3 hover:bg-stone-100"
+              >
+                Who it&apos;s for
+              </a>
+              <Link
+                to="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg px-3 py-3 hover:bg-stone-100"
+              >
+                Log in
+              </Link>
+              <Link
+                to="/createStore"
+                onClick={() => setMobileMenuOpen(false)}
+                className="mt-2 rounded-xl bg-[#174b38] px-4 py-3 text-center text-white"
+              >
+                Get started
+              </Link>
+            </nav>
+          </div>
+        )}
       </header>
 
-      {/* 2. HERO SECTION */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-stone-950 via-stone-900 to-stone-900 text-white">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-24 grid lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-7 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-orange-300 text-xs font-bold">
-              <span>🇵🇭 Built for Pinoy Home Sellers & Local Shops</span>
-            </div>
-
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.08]">
-              Ang sarili mong online tindahan—
-              <span className="text-orange-400">diretso sa Messenger.</span>
-            </h1>
-
-            <p className="text-base sm:text-lg text-orange-100/90 max-w-xl leading-relaxed">
-              No more “HM po?” replies one by one. Give your customers a clean
-              menu link where they can pick items, choose Grab/Lalamove or
-              pickup, and send a complete order slip straight to your inbox.
-            </p>
-
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <a
-                href="#pricing"
-                className="px-6 py-3.5 rounded-2xl bg-orange-400 hover:bg-orange-300 text-stone-950 font-extrabold text-sm sm:text-base shadow-lg transition"
-              >
-                Start Your MineYu →
-              </a>
-              <a
-                href="#shops"
-                className="px-6 py-3.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/20 text-white font-bold text-sm sm:text-base transition"
-              >
-                See Live Shops
-              </a>
-            </div>
-
-            {/* Trust Stats */}
-            <div className="grid grid-cols-3 gap-4 pt-4 border-t border-white/10 max-w-md text-xs sm:text-sm">
-              <div>
-                <p className="font-black text-xl text-white">0%</p>
-                <p className="text-orange-200/80">Commission per order</p>
-              </div>
-              <div>
-                <p className="font-black text-xl text-white">5 mins</p>
-                <p className="text-orange-200/80">Store setup time</p>
-              </div>
-              <div>
-                <p className="font-black text-xl text-white">GCash & COD</p>
-                <p className="text-orange-200/80">Direct to seller</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Visual Mockup Card */}
-          <div className="lg:col-span-5">
-            <div className="bg-white text-stone-900 rounded-3xl p-5 shadow-2xl border border-white/20 max-w-md mx-auto">
-              <div className="flex items-center justify-between pb-3 border-b border-stone-100">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-xl bg-stone-900 text-white font-bold flex items-center justify-center">
-                    TL
-                  </div>
-                  <div>
-                    <p className="font-extrabold text-sm">
-                      TeaLuxe Milk Tea House
-                    </p>
-                    <p className="text-[11px] text-stone-500">
-                      your MineYu shop link
-                    </p>
-                  </div>
-                </div>
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-700">
-                  Open
-                </span>
-              </div>
-
-              {/* Sample Order Slip Preview */}
-              <div className="mt-4 bg-stone-50 rounded-2xl p-4 font-mono text-xs space-y-2 border border-stone-200/80">
-                <p className="font-bold text-stone-900">
-                  🛒 NEW ORDER — TEALUXE
-                </p>
-                <p className="text-stone-600">
-                  1. 2x Classic Milk Tea — ₱198
-                  <br />
-                  <span className="text-stone-400">   Note: 50% sugar, extra pearls</span>
-                </p>
-                <p className="text-stone-600">2. 1x Cheesy Fries — ₱85</p>
-                <div className="border-t border-dashed border-stone-300 pt-2 flex justify-between font-bold text-stone-900">
-                  <span>TOTAL (GCash • Grab)</span>
-                  <span>₱283</span>
-                </div>
-              </div>
-
-              <div className="mt-4 flex items-center justify-between text-xs text-stone-500">
-                <span>Sent automatically via Messenger</span>
-                <span className="font-bold text-orange-700">⚡ Instant</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. FEATURED & LIVE STORES DIRECTORY */}
-      <section id="shops" className="max-w-6xl mx-auto px-4 sm:px-6 py-16">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
-          <div>
-            <span className="text-xs font-extrabold uppercase tracking-wider text-orange-700">
-              Local Marketplace
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-stone-900 mt-1">
-              Mga MineYu sa Area Mo
-            </h2>
-            <p className="text-sm text-stone-600 mt-1">
-              Support neighborhood kitchens, milk tea shops, and home businesses.
-            </p>
-          </div>
-
-          {/* Search & City Filter */}
-          <div className="flex flex-col sm:flex-row gap-2.5">
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search store or food..."
-              className="bg-white border border-stone-200 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-600/20"
+      <main>
+        {/* HERO */}
+        <section className="relative isolate">
+          <div
+            className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+            aria-hidden="true"
+          >
+            <img
+              src={herobg}
+              alt=""
+              className="h-full w-full object-cover object-center"
             />
-     
-          </div>
-        </div>
-
-      </section>
-
-      {/* 4. HOW IT WORKS */}
-      <section
-        id="how-it-works"
-        className="bg-white border-y border-stone-200/80 py-16"
-      >
-        <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <div className="text-center max-w-xl mx-auto mb-12">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-orange-700">
-              Simple & Fast
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-stone-900 mt-1">
-              Paano Gumagana ang MineYu?
-            </h2>
+            <div className="absolute inset-0 bg-gradient-to-b from-[#faf9f6]/55 via-[#faf9f6]/75 to-[#faf9f6]" />
           </div>
 
-          <div className="grid md:grid-cols-3 gap-6">
-            {[
-              {
-                step: "01",
-                title: "I-set up ang Menu Mo",
-                desc: "Add your products, prices, GCash details, and delivery options (Pickup, Grab, Lalamove, or own rider).",
-              },
-              {
-                step: "02",
-                title: "I-share ang Custom Link",
-                desc: "Share your MineYu shop link on your Facebook Page, Instagram bio, TikTok, or Viber group.",
-              },
-              {
-                step: "03",
-                title: "Tanggapin ang Order sa Messenger",
-                desc: "Buyers build their cart and send an itemized order summary straight to your Messenger—ready to confirm.",
-              },
-            ].map((item) => (
-              <div
-                key={item.step}
-                className="p-6 rounded-2xl bg-stone-50 border border-stone-200/70"
-              >
-                <span className="inline-block font-mono text-xs font-extrabold px-2.5 py-1 rounded-lg bg-stone-900 text-orange-300 mb-3">
-                  STEP {item.step}
+          <div className="mx-auto grid max-w-7xl items-center gap-14 px-5 pb-20 pt-16 sm:px-8 sm:pb-28 sm:pt-24 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
+            <div>
+              <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-emerald-900/10 bg-white/80 px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#174b38] shadow-sm backdrop-blur-sm">
+                <span className="h-2 w-2 rounded-full bg-emerald-600" />
+                Your business, beautifully organized
+              </div>
+
+              <h1 className="max-w-2xl text-[clamp(2.8rem,6vw,5.25rem)] font-semibold leading-[1.02] tracking-[-0.065em] text-stone-950">
+                Your store.
+                <br />
+                Your menu.
+                <br />
+                <span className="font-serif font-medium italic text-[#28634b]">
+                  Your way.
                 </span>
-                <h3 className="font-extrabold text-lg text-stone-900">
-                  {item.title}
-                </h3>
-                <p className="text-sm text-stone-600 mt-2 leading-relaxed">
-                  {item.desc}
+              </h1>
+
+              <p className="mt-7 max-w-xl text-base leading-8 text-stone-600 sm:text-lg">
+                Meet MineYu — a simpler way to bring your business online.
+                Create your digital store, organize your products, receive
+                customer orders, and manage your stores in one place.
+              </p>
+
+              <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+                <Link
+                  to="/createStore"
+                  className="inline-flex items-center justify-center gap-3 rounded-2xl bg-[#174b38] px-7 py-4 text-sm font-bold text-white shadow-xl shadow-emerald-950/15 transition hover:-translate-y-0.5 hover:bg-[#103b2c]"
+                >
+                  Create your store <ArrowRight size={17} />
+                </Link>
+                <a
+                  href="#features"
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl border border-stone-300 bg-white/80 px-7 py-4 text-sm font-bold text-stone-700 backdrop-blur-sm transition hover:border-stone-400 hover:bg-white"
+                >
+                  Explore features <ChevronRight size={17} />
+                </a>
+              </div>
+
+              <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-stone-200/80 pt-6 text-xs font-medium text-stone-500">
+                <span className="inline-flex items-center gap-2">
+                  <Check size={15} className="text-emerald-700" />
+                  Multiple stores in one account
+                </span>
+                <span className="inline-flex items-center gap-2">
+                  <Check size={15} className="text-emerald-700" />
+                  Shareable digital menu
+                </span>
+              </div>
+            </div>
+
+            {/* PRODUCT PREVIEW */}
+            <div className="relative mx-auto w-full max-w-[510px]">
+              <div className="absolute -inset-5 rounded-[2.5rem] bg-gradient-to-br from-[#d9c6a7]/40 via-transparent to-emerald-900/10 blur-2xl" />
+              <div className="relative overflow-hidden rounded-[2rem] border border-white bg-white p-3 shadow-[0_30px_90px_-35px_rgba(40,50,40,0.35)] sm:p-5">
+                <div className="flex items-center justify-between border-b border-stone-100 px-2 pb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#174b38] text-white">
+                      <Store size={19} />
+                    </div>
+                    <div>
+                      <p className="text-sm font-extrabold text-stone-900">
+                        Your Store Dashboard
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-stone-400">
+                        Manage your business in one place
+                      </p>
+                    </div>
+                  </div>
+                  <span className="rounded-full bg-emerald-50 px-3 py-1 text-[10px] font-bold text-emerald-800">
+                    Dashboard
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 py-4">
+                  <div className="rounded-2xl bg-[#f7f6f2] p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-stone-500">
+                        My stores
+                      </span>
+                      <Store size={15} className="text-emerald-800" />
+                    </div>
+                    <p className="mt-3 text-2xl font-black tracking-tight">01</p>
+                    <p className="mt-1 text-[10px] text-stone-400">
+                      Store workspace
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-[#f7f6f2] p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-stone-500">
+                        Store tools
+                      </span>
+                      <LayoutDashboard size={15} className="text-emerald-800" />
+                    </div>
+                    <p className="mt-3 text-2xl font-black tracking-tight">All</p>
+                    <p className="mt-1 text-[10px] text-stone-400">
+                      In one dashboard
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-stone-100 p-4">
+                  <div className="mb-4 flex items-center justify-between">
+                    <div>
+                      <p className="text-xs font-extrabold text-stone-900">
+                        Store management
+                      </p>
+                      <p className="mt-1 text-[10px] text-stone-400">
+                        Your everyday business tools
+                      </p>
+                    </div>
+                    <span className="rounded-lg bg-stone-100 p-2 text-stone-500">
+                      <Layers3 size={15} />
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {[
+                      { icon: Package, label: "Products" },
+                      { icon: Layers3, label: "Categories" },
+                      { icon: ClipboardList, label: "Orders" },
+                      { icon: BarChart3, label: "Analytics" },
+                    ].map((item) => (
+                      <div
+                        key={item.label}
+                        className="flex items-center gap-2.5 rounded-xl bg-[#faf9f6] px-3 py-3"
+                      >
+                        <item.icon size={15} className="text-[#28634b]" />
+                        <span className="text-[11px] font-bold text-stone-700">
+                          {item.label}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-3 flex items-center gap-3 rounded-2xl bg-[#174b38] p-4 text-white">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10">
+                    <Smartphone size={19} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-extrabold">Your public menu</p>
+                    <p className="mt-1 truncate text-[10px] text-white/65">
+                      mineyu.app/t/your-store
+                    </p>
+                  </div>
+                  <ArrowRight size={17} className="shrink-0 text-white/75" />
+                </div>
+              </div>
+              <div className="absolute -bottom-5 -left-5 hidden items-center gap-3 rounded-2xl border border-stone-100 bg-white px-4 py-3 shadow-xl sm:flex">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800">
+                  <ShoppingBag size={17} />
+                </div>
+                <div>
+                  <p className="text-[11px] font-extrabold text-stone-800">
+                    Ready for customer orders
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-stone-400">
+                    From your shareable menu
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* FEATURES */}
+        <section id="features" className="scroll-mt-24 bg-white py-20 sm:py-24">
+          <div className="mx-auto max-w-7xl px-5 sm:px-8">
+            <div className="mx-auto mb-14 max-w-2xl text-center">
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#28634b]">
+                Everything in one place
+              </p>
+              <h2 className="mt-4 text-3xl font-semibold tracking-[-0.045em] text-stone-950 sm:text-4xl">
+                The tools to run your online store
+              </h2>
+              <p className="mt-4 text-sm leading-7 text-stone-500 sm:text-base">
+                From setting up your catalog to handling customer orders,
+                MineYu brings your day-to-day store operations together.
+              </p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {features.map((feature, index) => (
+                <article
+                  key={feature.title}
+                  className="group rounded-[1.6rem] border border-stone-200/80 bg-[#fcfbf8] p-7 transition duration-300 hover:-translate-y-1 hover:border-emerald-900/20 hover:bg-white hover:shadow-xl hover:shadow-stone-900/5"
+                >
+                  <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#eaf0e9] text-[#20543d] transition group-hover:bg-[#174b38] group-hover:text-white">
+                    <feature.icon size={21} strokeWidth={1.8} />
+                  </div>
+                  <p className="mb-2 text-[10px] font-bold tracking-[0.16em] text-stone-400">
+                    0{index + 1}
+                  </p>
+                  <h3 className="text-lg font-extrabold tracking-tight text-stone-900">
+                    {feature.title}
+                  </h3>
+                  <p className="mt-3 text-sm leading-7 text-stone-500">
+                    {feature.description}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ORDERING + OPERATIONS */}
+        <section className="relative overflow-hidden bg-[#f1f0e9] py-20 sm:py-24">
+          <div className="absolute -right-28 top-0 h-80 w-80 rounded-full bg-emerald-900/5 blur-3xl" />
+          <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 sm:px-8 lg:grid-cols-2">
+            <div>
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#28634b]">
+                A smoother customer experience
+              </p>
+              <h2 className="mt-4 max-w-xl text-3xl font-semibold leading-tight tracking-[-0.045em] text-stone-950 sm:text-4xl">
+                Let customers browse, choose, and send their order.
+              </h2>
+              <p className="mt-5 max-w-xl text-sm leading-7 text-stone-600 sm:text-base">
+                Each store gets a public menu customers can open from a shared
+                link. They can explore products, select available options, add
+                items to their cart, and complete the order details.
+              </p>
+
+              <div className="mt-8 space-y-4">
+                {[
+                  {
+                    icon: Search,
+                    title: "Easy menu browsing",
+                    desc: "Customers can search products and browse by category.",
+                  },
+                  {
+                    icon: ShoppingBag,
+                    title: "Cart and checkout",
+                    desc: "Customers review their items, quantities, and order details.",
+                  },
+                  {
+                    icon: Truck,
+                    title: "Flexible fulfillment",
+                    desc: "Show the delivery or pickup methods configured for your store.",
+                  },
+                  {
+                    icon: Wallet,
+                    title: "Your payment options",
+                    desc: "Display the payment methods your store accepts, such as GCash or cash on delivery when enabled.",
+                  },
+                ].map((item) => (
+                  <div key={item.title} className="flex gap-4">
+                    <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#28634b] shadow-sm">
+                      <item.icon size={18} />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-extrabold text-stone-800">
+                        {item.title}
+                      </h3>
+                      <p className="mt-1 text-xs leading-6 text-stone-500 sm:text-sm">
+                        {item.desc}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="mx-auto w-full max-w-md">
+              <div className="rounded-[2rem] border border-white bg-white p-4 shadow-[0_25px_70px_-30px_rgba(40,50,40,0.3)] sm:p-5">
+                <div className="overflow-hidden rounded-[1.5rem] bg-[#faf9f6]">
+                  <div className="bg-[#174b38] px-5 pb-6 pt-5 text-white">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/65">
+                        Digital menu preview
+                      </span>
+                      <span className="rounded-full bg-white/15 px-2.5 py-1 text-[9px] font-bold">
+                        OPEN
+                      </span>
+                    </div>
+                    <h3 className="mt-5 font-serif text-3xl italic">
+                      Your Store Name
+                    </h3>
+                    <p className="mt-1 text-xs text-white/65">
+                      A little description about your business
+                    </p>
+                  </div>
+
+                  <div className="p-4">
+                    <div className="mb-4 flex items-center justify-between">
+                      <h4 className="text-sm font-extrabold text-stone-900">
+                        Our Menu
+                      </h4>
+                      <span className="text-[10px] text-stone-400">
+                        Browse items
+                      </span>
+                    </div>
+                    <div className="mb-4 flex gap-2 overflow-hidden">
+                      {["All", "Best Sellers", "Drinks"].map((category, i) => (
+                        <span
+                          key={category}
+                          className={`whitespace-nowrap rounded-full px-3 py-2 text-[9px] font-bold ${
+                            i === 0
+                              ? "bg-[#174b38] text-white"
+                              : "bg-white text-stone-500"
+                          }`}
+                        >
+                          {category}
+                        </span>
+                      ))}
+                    </div>
+
+                    <div className="space-y-3">
+                      {[
+                        { name: "Signature Drink", detail: "Customer favorite", price: "₱89" },
+                        { name: "House Special", detail: "Made fresh for you", price: "₱99" },
+                      ].map((product, index) => (
+                        <div
+                          key={product.name}
+                          className="flex items-center gap-3 rounded-2xl border border-stone-100 bg-white p-3"
+                        >
+                          <div
+                            className={`flex h-[66px] w-[66px] shrink-0 items-center justify-center rounded-xl ${
+                              index === 0 ? "bg-[#e9eee5]" : "bg-[#f1e9dc]"
+                            }`}
+                          >
+                            <ShoppingBag
+                              size={23}
+                              className="text-[#55725d]"
+                              strokeWidth={1.5}
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-extrabold text-stone-800">
+                              {product.name}
+                            </p>
+                            <p className="mt-1 text-[10px] text-stone-400">
+                              {product.detail}
+                            </p>
+                            <p className="mt-2 text-xs font-black text-[#174b38]">
+                              {product.price}
+                            </p>
+                          </div>
+                          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#174b38] text-white">
+                            <Plus size={15} />
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="mt-4 flex items-center justify-between rounded-xl bg-[#174b38] px-4 py-3 text-white">
+                      <div className="flex items-center gap-2">
+                        <ShoppingBag size={15} />
+                        <span className="text-[11px] font-bold">
+                          View your cart
+                        </span>
+                      </div>
+                      <ArrowRight size={15} />
+                    </div>
+                  </div>
+                </div>
+                <p className="px-2 pb-1 pt-4 text-center text-[10px] text-stone-400">
+                  A sample layout to illustrate a MineYu public store menu.
                 </p>
               </div>
-            ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* 5. PRICING PLANS (Matches Store["plan"]: "starter" | "pro") */}
-      <section id="pricing" className="max-w-5xl mx-auto px-4 sm:px-6 py-16">
-        <div className="text-center max-w-xl mx-auto mb-12">
-          <span className="text-xs font-extrabold uppercase tracking-wider text-orange-700">
-            Abot-Kayang Presyo
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-black text-stone-900 mt-1">
-            Walang Bawas sa Kita Mo
-          </h2>
-          <p className="text-sm text-stone-600 mt-2">
-            Flat monthly rate. Keep 100% of every sale—whether 10 orders or
-            1,000 orders a month.
-          </p>
-        </div>
-
-        <div className="grid md:grid-cols-2 gap-6 max-w-3xl mx-auto">
-          {/* Starter Plan */}
-          <div className="bg-white rounded-3xl p-7 border border-stone-200 shadow-xs flex flex-col justify-between">
-            <div>
-              <span className="text-xs font-extrabold uppercase tracking-wider text-stone-500">
-                Starter Plan
-              </span>
-              <div className="mt-2 flex items-baseline gap-1">
-                <span className="text-4xl font-black text-stone-900">₱299</span>
-                <span className="text-sm text-stone-500">/ month</span>
-              </div>
-              <p className="text-xs text-stone-500 mt-1">
-                Ideal for home bakers, milk tea stalls & weekend sellers.
+        {/* HOW IT WORKS */}
+        <section id="how-it-works" className="scroll-mt-24 bg-white py-20 sm:py-24">
+          <div className="mx-auto max-w-7xl px-5 sm:px-8">
+            <div className="mx-auto mb-14 max-w-2xl text-center">
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#28634b]">
+                Get started with MineYu
               </p>
-
-              <ul className="mt-6 space-y-3 text-sm text-stone-700">
-                <li>✓ Custom MineYu shop link</li>
-                <li>✓ Unlimited products & categories</li>
-                <li>✓ Direct Messenger order generator</li>
-                <li>✓ GCash, Maya, Bank & COD display</li>
-                <li>✓ Custom brand color & logo</li>
-              </ul>
+              <h2 className="mt-4 text-3xl font-semibold tracking-[-0.045em] text-stone-950 sm:text-4xl">
+                From setup to your first order
+              </h2>
+              <p className="mt-4 text-sm leading-7 text-stone-500 sm:text-base">
+                Set up your store, publish your menu, and manage your daily
+                operations from one workspace.
+              </p>
             </div>
 
-            <a
-              href="#pricing"
-              target="_blank"
-              rel="noreferrer"
-              className="mt-8 block text-center w-full py-3 rounded-xl font-bold text-sm border-2 border-stone-900 text-stone-900 hover:bg-orange-50 transition"
-            >
-              Get Starter Plan
-            </a>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {steps.map((step, index) => (
+                <div
+                  key={step.number}
+                  className="relative rounded-[1.5rem] border border-stone-200 bg-[#fcfbf8] p-6"
+                >
+                  <div className="mb-7 flex items-center justify-between">
+                    <span className="font-serif text-3xl italic text-[#28634b]">
+                      {step.number}
+                    </span>
+                    {index < steps.length - 1 && (
+                      <ArrowRight
+                        size={17}
+                        className="hidden text-stone-300 lg:block"
+                      />
+                    )}
+                  </div>
+                  <h3 className="text-base font-extrabold text-stone-900">
+                    {step.title}
+                  </h3>
+                  <p className="mt-3 text-sm leading-7 text-stone-500">
+                    {step.description}
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
+        </section>
 
-          {/* Pro Plan */}
-          <div className="bg-stone-950 text-white rounded-3xl p-7 shadow-xl relative flex flex-col justify-between">
-            <span className="absolute top-5 right-5 bg-orange-400 text-stone-950 text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full">
-              Most Popular
-            </span>
-
+        {/* FOR BUSINESSES */}
+        <section
+          id="for-businesses"
+          className="scroll-mt-24 border-y border-stone-200/70 bg-[#faf9f6] py-20 sm:py-24"
+        >
+          <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 sm:px-8 lg:grid-cols-[0.9fr_1.1fr]">
             <div>
-              <span className="text-xs font-extrabold uppercase tracking-wider text-orange-300">
-                Pro Plan
-              </span>
-              <div className="mt-2 flex items-baseline gap-1">
-                <span className="text-4xl font-black">₱499</span>
-                <span className="text-sm text-orange-200/80">/ month</span>
-              </div>
-              <p className="text-xs text-orange-200/80 mt-1">
-                For growing food businesses running promos & daily deliveries.
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#28634b]">
+                Made for growing businesses
               </p>
-
-              <ul className="mt-6 space-y-3 text-sm text-orange-100">
-                <li>✓ Everything in Starter</li>
-                <li>✓ Featured placement on MineYu homepage</li>
-                <li>✓ Promo banners & voucher codes</li>
-                <li>✓ Multi-channel checkout (Messenger + WhatsApp)</li>
-                <li>✓ Priority setup & menu upload assistance</li>
-              </ul>
+              <h2 className="mt-4 text-3xl font-semibold leading-tight tracking-[-0.045em] text-stone-950 sm:text-4xl">
+                Whether you sell a little or a lot, start with your own store.
+              </h2>
+              <p className="mt-5 max-w-lg text-sm leading-7 text-stone-600 sm:text-base">
+                MineYu is designed for sellers who want a more organized way
+                to present products and handle orders online — from home-based
+                businesses to neighborhood shops.
+              </p>
+              <Link
+                to="/createStore"
+                className="mt-8 inline-flex items-center gap-3 rounded-xl bg-[#174b38] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#103b2c]"
+              >
+                Start your store <ArrowRight size={16} />
+              </Link>
             </div>
 
-            <a
-              href="#pricing"
-              target="_blank"
-              rel="noreferrer"
-              className="mt-8 block text-center w-full py-3 rounded-xl font-extrabold text-sm bg-orange-400 hover:bg-orange-300 text-stone-950 transition"
-            >
-              Get Pro Plan →
-            </a>
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+              {[
+                { icon: Wallet, title: "Home-based sellers", desc: "Food, drinks, baked goods, and more" },
+                { icon: Store, title: "Local shops", desc: "A clear online catalog for your customers" },
+                { icon: ShoppingBag, title: "Online sellers", desc: "Share products through one store link" },
+                { icon: Users, title: "Growing teams", desc: "Keep store work organized in one place" },
+              ].map((item) => (
+                <div
+                  key={item.title}
+                  className="rounded-[1.4rem] border border-stone-200/80 bg-white p-5 sm:p-6"
+                >
+                  <div className="mb-5 flex h-10 w-10 items-center justify-center rounded-xl bg-[#eaf0e9] text-[#20543d]">
+                    <item.icon size={18} />
+                  </div>
+                  <h3 className="text-sm font-extrabold text-stone-900">
+                    {item.title}
+                  </h3>
+                  <p className="mt-2 text-xs leading-6 text-stone-500">
+                    {item.desc}
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* 6. FOOTER */}
-      <footer className="border-t border-stone-200 bg-white py-10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-stone-500">
-          <div className="flex items-center gap-2">
-            <span className="font-black text-base text-stone-950">
+        {/* CTA */}
+        <section className="px-5 py-20 sm:px-8 sm:py-24">
+          <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-[#153f30] px-6 py-14 text-center text-white sm:px-12 sm:py-20">
+            <div className="absolute -left-20 -top-28 h-72 w-72 rounded-full bg-white/5 blur-2xl" />
+            <div className="absolute -bottom-32 -right-16 h-80 w-80 rounded-full bg-[#c4a77d]/15 blur-3xl" />
+            <div className="relative">
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-emerald-200">
+                Your online store starts here
+              </p>
+              <h2 className="mx-auto mt-5 max-w-2xl font-serif text-4xl italic leading-tight tracking-[-0.035em] sm:text-5xl">
+                Make room for your business to grow.
+              </h2>
+              <p className="mx-auto mt-5 max-w-xl text-sm leading-7 text-white/70 sm:text-base">
+                Bring your products, customers, and store operations together
+                with MineYu.
+              </p>
+              <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+                <Link
+                  to="/createStore"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#e3c99f] px-7 py-4 text-sm font-extrabold text-[#183d2f] transition hover:bg-[#f0dcb9]"
+                >
+                  Create your store <ArrowRight size={16} />
+                </Link>
+                <Link
+                  to="/login"
+                  className="inline-flex items-center justify-center rounded-xl border border-white/20 px-7 py-4 text-sm font-bold text-white transition hover:bg-white/10"
+                >
+                  I already have an account
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* FOOTER */}
+      <footer className="border-t border-stone-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-col gap-5 px-5 py-8 text-xs text-stone-500 sm:px-8 md:flex-row md:items-center md:justify-between">
+          <Link to="/" className="flex items-center gap-2.5">
+            <img
+              src="/icon.png"
+              alt="MineYu logo"
+              className="h-8 w-8 object-contain"
+            />
+            <span className="text-base font-black tracking-[-0.05em] text-stone-900">
               MineYu
             </span>
-            <span>• Your Online Shop, Made Simple.</span>
+            <span className="text-stone-400">• Your business, organized.</span>
+          </Link>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <a href="#features" className="transition hover:text-stone-900">
+              Features
+            </a>
+            <a href="#how-it-works" className="transition hover:text-stone-900">
+              How it works
+            </a>
+            <Link to="/login" className="transition hover:text-stone-900">
+              Log in
+            </Link>
+            <Link to="/createStore" className="transition hover:text-stone-900">
+              Create store
+            </Link>
           </div>
-          <p>© {new Date().getFullYear()} MineYu. All rights reserved.</p>
         </div>
       </footer>
     </div>

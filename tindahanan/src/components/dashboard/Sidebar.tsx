@@ -10,6 +10,8 @@ import {
   Settings,
   Plus,
   X,
+  Sparkles,
+  ChevronRight,
 } from "lucide-react";
 
 import StoreSelector from "./StoreSelector";
@@ -39,7 +41,11 @@ const navigation = [
   {
     title: "BUSINESS",
     items: [
-      { name: "Analytics", path: "/dashboard/analytics", icon: ChartNoAxesCombined },
+      {
+        name: "Analytics",
+        path: "/dashboard/analytics",
+        icon: ChartNoAxesCombined,
+      },
       { name: "Settings", path: "/dashboard/settings", icon: Settings },
     ],
   },
@@ -51,49 +57,60 @@ function DashboardSidebar({ open, onClose }: DashboardSidebarProps) {
   return (
     <>
       {/* MOBILE OVERLAY */}
-      {open && (
-        <div
-          className="fixed inset-0 bg-black/40 z-40 md:hidden"
-          onClick={onClose}
-        />
-      )}
+      <div
+        className={`fixed inset-0 z-40 bg-zinc-950/50 backdrop-blur-[2px] transition-opacity duration-300 md:hidden ${
+          open ? "opacity-100" : "pointer-events-none opacity-0"
+        }`}
+        onClick={onClose}
+        aria-hidden="true"
+      />
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-[270px] bg-white border-r border-gray-100 flex flex-col transition-transform duration-300 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-[272px] flex-col border-r border-zinc-200/80 bg-white/95 backdrop-blur-xl shadow-2xl shadow-zinc-900/10 transition-transform duration-300 ease-out md:translate-x-0 md:shadow-none ${
           open ? "translate-x-0" : "-translate-x-full"
-        } md:translate-x-0`}
+        }`}
       >
         {/* BRAND */}
-        <div className="h-[78px] px-6 flex items-center justify-between border-b border-gray-100">
-          <NavLink to="/dashboard" className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-orange-500 flex items-center justify-center text-white font-black text-xl">
+        <div className="flex h-[74px] shrink-0 items-center justify-between border-b border-zinc-100 px-5">
+          <NavLink
+            to="/dashboard"
+            onClick={onClose}
+            className="group flex items-center gap-3"
+          >
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-lg font-black text-white shadow-md shadow-orange-500/25 transition-transform duration-200 group-hover:scale-105">
               M
             </div>
 
-            <span className="text-[23px] font-extrabold tracking-tight">
-              Mine<span className="text-orange-500">Yu</span>
-            </span>
+            <div className="leading-none">
+              <span className="text-[20px] font-extrabold tracking-tight text-zinc-900">
+                Mine<span className="text-orange-500">Yu</span>
+              </span>
+              <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
+                Merchant Hub
+              </p>
+            </div>
           </NavLink>
 
           <button
+            type="button"
             onClick={onClose}
-            className="md:hidden text-gray-400 hover:text-gray-900"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-900 md:hidden"
             aria-label="Close sidebar"
           >
-            <X size={21} />
+            <X size={18} />
           </button>
         </div>
 
         {/* STORE SELECTOR */}
-        <div className="px-4 pt-5">
+        <div className="px-4 pt-4">
           <StoreSelector />
         </div>
 
         {/* NAVIGATION */}
-        <nav className="flex-1 overflow-y-auto px-4 py-7 space-y-7">
+        <nav className="flex-1 space-y-6 overflow-y-auto px-3.5 py-6">
           {navigation.map((group) => (
             <div key={group.title}>
-              <p className="px-3 mb-3 text-[10px] font-bold tracking-[0.16em] text-gray-400">
+              <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">
                 {group.title}
               </p>
 
@@ -108,15 +125,45 @@ function DashboardSidebar({ open, onClose }: DashboardSidebarProps) {
                       end={item.path === "/dashboard"}
                       onClick={onClose}
                       className={({ isActive }) =>
-                        `flex items-center gap-3 px-3 py-3 rounded-xl text-[13px] transition-all ${
+                        `group relative flex items-center justify-between rounded-xl px-3 py-2.5 text-[13px] transition-all duration-200 ${
                           isActive
-                            ? "bg-orange-50 text-orange-600 font-semibold"
-                            : "text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+                            ? "bg-orange-500/10 font-semibold text-orange-600"
+                            : "font-medium text-zinc-600 hover:bg-zinc-100/80 hover:text-zinc-950"
                         }`
                       }
                     >
-                      <Icon size={18} strokeWidth={1.8} />
-                      {item.name}
+                      {({ isActive }) => (
+                        <>
+                          {/* Active left pill */}
+                          {isActive && (
+                            <span
+                              className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-orange-500"
+                              aria-hidden="true"
+                            />
+                          )}
+
+                          <span className="flex items-center gap-3">
+                            <span
+                              className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors duration-200 ${
+                                isActive
+                                  ? "bg-white text-orange-600 shadow-sm shadow-orange-500/10"
+                                  : "text-zinc-400 group-hover:bg-white group-hover:text-zinc-800 group-hover:shadow-sm"
+                              }`}
+                            >
+                              <Icon size={17} strokeWidth={1.9} />
+                            </span>
+                            {item.name}
+                          </span>
+
+                          {isActive && (
+                            <ChevronRight
+                              size={14}
+                              className="text-orange-400"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </>
+                      )}
                     </NavLink>
                   );
                 })}
@@ -125,23 +172,33 @@ function DashboardSidebar({ open, onClose }: DashboardSidebarProps) {
           ))}
         </nav>
 
-        {/* BOTTOM */}
-        <div className="p-4 border-t border-gray-100">
-          <div className="bg-orange-50 rounded-xl p-4 mb-4">
-            <p className="text-sm font-bold text-gray-900">
+        {/* BOTTOM CTA */}
+        <div className="border-t border-zinc-100 p-4">
+          <div className="relative mb-3 overflow-hidden rounded-2xl border border-orange-200/70 bg-gradient-to-br from-orange-50 via-amber-50/60 to-white p-4">
+            <div
+              className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-orange-400/15 blur-xl"
+              aria-hidden="true"
+            />
+            <div className="mb-2 inline-flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500/10 text-orange-600">
+              <Sparkles size={14} />
+            </div>
+            <p className="text-[13px] font-bold text-zinc-900">
               Grow your business
             </p>
-
-            <p className="text-xs text-gray-500 mt-1 leading-relaxed">
-              Explore MineYu features and grow your online store.
+            <p className="mt-1 text-[11px] leading-relaxed text-zinc-500">
+              Unlock more tools and manage multiple storefronts with MineYu.
             </p>
           </div>
 
           <button
-            onClick={() => navigate("/createStore")}
-            className="w-full flex items-center justify-center gap-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl py-3 text-sm font-semibold transition"
+            type="button"
+            onClick={() => {
+              onClose();
+              navigate("/createStore");
+            }}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 py-3 text-[13px] font-semibold text-white shadow-md shadow-orange-500/20 transition-all duration-200 hover:brightness-105 hover:shadow-lg hover:shadow-orange-500/25 active:scale-[0.98]"
           >
-            <Plus size={17} />
+            <Plus size={16} strokeWidth={2.5} />
             Create New Store
           </button>
         </div>
