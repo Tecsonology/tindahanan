@@ -490,7 +490,7 @@ function StorePage() {
     setIsSubmitting(true);
     setSendError("");
 
-    const messengerWindow = window.open("about:blank", "_blank");
+    //const messengerWindow = window.open("about:blank", "_blank");
 
     try {
       const { data, error } = await supabase.rpc("create_store_order", {
@@ -534,12 +534,12 @@ function StorePage() {
         `${buildMessengerText()}\n\n` +
         `ORDER NUMBER: #${savedOrder.order_number}`;
 
-      const separator = baseUrl.includes("?") ? "&" : "?";
-      const targetUrl = `${baseUrl}${separator}text=${encodeURIComponent(message)}`;
+      //const separator = baseUrl.includes("?") ? "&" : "?";
+      //const targetUrl = `${baseUrl}${separator}text=${encodeURIComponent(message)}`;
 
-      if (messengerWindow) {
-        messengerWindow.location.href = targetUrl;
-      }
+     // if (messengerWindow) {
+       // messengerWindow.location.href = targetUrl;
+      //}
 
       try {
         await navigator.clipboard.writeText(message);
@@ -562,7 +562,7 @@ function StorePage() {
       );
     } catch (error) {
       console.error("Order submission error:", error);
-      messengerWindow?.close();
+      //messengerWindow?.close();
 
       setSendError(
         error instanceof Error
