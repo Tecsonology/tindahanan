@@ -75,6 +75,8 @@ function App() {
             <Route path="kitchen" element={<KitchenDisplay />} />
             <Route path="customers" element={<DashboardSectionPage />} />
             <Route path="analytics" element={<DashboardSectionPage />} />
+            <Route path="payments" element={<DashboardSectionPage />} />
+
             <Route path="settings" element={<DashboardSectionPage />} />
           </Route>
 

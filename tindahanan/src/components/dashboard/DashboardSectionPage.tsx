@@ -18,6 +18,10 @@ import {
   Bell,
   Pencil,
   Trash2,
+  CreditCard,
+  ShieldCheck,
+  Clock3,
+  AlertCircle,
 } from "lucide-react";
 
 import type { ElementType } from "react";
@@ -107,6 +111,18 @@ interface OrderItemRecord {
   item_note: string | null;
 }
 
+interface StorePaymentAccount {
+  id: string;
+  store_id: string;
+  provider: string;
+  account_id: string | null;
+  connection_status: "not_connected" | "pending" | "connected" | "disconnected" | "restricted";
+  gcash_enabled: boolean;
+  connected_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 // ============================================
 // DASHBOARD SECTIONS
 // ============================================
@@ -189,6 +205,18 @@ const sections: Record<
       "Sales performance",
       "Best-selling products",
       "Order statistics",
+    ],
+  },
+
+  payments: {
+    title: "Payment Settings",
+    description: "Connect and manage payment processing for this store.",
+    icon: CreditCard,
+    features: [
+      "Connect your store's PayMongo account",
+      "Accept GCash payments online",
+      "Receive payment confirmations automatically",
+      "Manage your payment connection",
     ],
   },
 
@@ -327,6 +355,17 @@ function DashboardSectionPage() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  // ==========================================
+  // PAYMENT SETTINGS STATE
+  // ==========================================
+
+  const [paymentAccount, setPaymentAccount] =
+    useState<StorePaymentAccount | null>(null);
+  const [paymentAccountLoading, setPaymentAccountLoading] =
+    useState(false);
+  const [paymentAccountError, setPaymentAccountError] =
+    useState("");
 
   // ==========================================
   // FETCH DATA FOR SELECTED STORE
@@ -556,6 +595,53 @@ function DashboardSectionPage() {
     };
 
     void fetchSectionData();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sectionKey, selectedStore?.id, storeLoading]);
+
+  // ==========================================
+  // FETCH PAYMENT CONNECTION FOR SELECTED STORE
+  // ==========================================
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchPaymentAccount = async () => {
+      if (sectionKey !== "payments" || storeLoading || !selectedStore) {
+        setPaymentAccount(null);
+        setPaymentAccountError("");
+        setPaymentAccountLoading(false);
+        return;
+      }
+
+      setPaymentAccountLoading(true);
+      setPaymentAccountError("");
+
+      const { data, error: fetchError } = await supabase
+  .from("store_payment_accounts")
+  .select(
+    "id, store_id, provider, account_id, connection_status, gcash_enabled, connected_at, created_at, updated_at"
+  )
+  .eq("store_id", selectedStore.id)
+  .eq("provider", "paymongo")
+  .maybeSingle();
+
+      if (cancelled) return;
+
+      if (fetchError) {
+        console.error("Failed to load payment account:", fetchError);
+        setPaymentAccountError(fetchError.message);
+        setPaymentAccount(null);
+      } else {
+        setPaymentAccount((data as StorePaymentAccount | null) ?? null);
+      }
+
+      setPaymentAccountLoading(false);
+    };
+
+    void fetchPaymentAccount();
 
     return () => {
       cancelled = true;
@@ -1849,9 +1935,130 @@ function DashboardSectionPage() {
             <AnalyticsSection />
           )}
 
+          {/* PAYMENT SETTINGS */}
+
+          {sectionKey === "payments" && selectedStore && (
+            <div className="space-y-5">
+              {paymentAccountError && (
+                <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                  <AlertCircle size={18} className="mt-0.5 shrink-0" />
+                  <div>
+                    <p className="font-semibold">Unable to load payment settings</p>
+                    <p className="mt-1">{paymentAccountError}</p>
+                  </div>
+                </div>
+              )}
+
+              <div className="rounded-2xl border border-gray-100 bg-white p-5 md:p-8">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex items-center gap-4">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
+                      <CreditCard size={27} />
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-bold text-gray-900">PayMongo</h2>
+                      <p className="mt-1 text-sm text-gray-500">GCash payments for {selectedStore.name}</p>
+                    </div>
+                  </div>
+                  <span
+  className={`inline-flex w-fit items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ${
+    paymentAccount?.connection_status === "connected"
+      ? "bg-green-50 text-green-700"
+      : paymentAccount?.connection_status === "pending"
+        ? "bg-yellow-50 text-yellow-700"
+        : paymentAccount?.connection_status === "restricted"
+          ? "bg-red-50 text-red-700"
+          : "bg-gray-100 text-gray-600"
+  }`}
+>
+  <span
+    className={`h-2 w-2 rounded-full ${
+      paymentAccount?.connection_status === "connected"
+        ? "bg-green-500"
+        : paymentAccount?.connection_status === "pending"
+          ? "bg-yellow-500"
+          : paymentAccount?.connection_status === "restricted"
+            ? "bg-red-500"
+            : "bg-gray-400"
+    }`}
+  />
+
+  {paymentAccount?.connection_status === "connected"
+    ? "Connected"
+    : paymentAccount?.connection_status === "pending"
+      ? "Pending"
+      : paymentAccount?.connection_status === "restricted"
+        ? "Restricted"
+        : paymentAccount?.connection_status === "disconnected"
+          ? "Disconnected"
+          : "Not connected"}
+</span>
+                </div>
+
+                <div className="mt-7 rounded-xl border border-gray-200 p-4 md:p-5">
+                  <div className="flex items-start gap-3">
+                    <div className="rounded-lg bg-gray-100 p-2 text-gray-600">
+                      <ShieldCheck size={20} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-semibold text-gray-900">Connect your own PayMongo account</h3>
+                      <p className="mt-1 text-sm leading-6 text-gray-500">Each store will use its own PayMongo account so payments are processed for that store, rather than being pooled into MineYu's account.</p>
+                    </div>
+                  </div>
+
+                  {paymentAccountLoading ? (
+                    <div className="mt-5 flex items-center gap-2 text-sm text-gray-500">
+                      <RefreshCw size={15} className="animate-spin" />
+                      Checking connection status...
+                    </div>
+                  ) : (
+                    <div className="mt-5 space-y-3">
+                      <div className="flex items-center justify-between gap-3 border-t border-gray-100 pt-4 text-sm">
+                        <span className="text-gray-500">Connection status</span>
+                        <span className="font-medium capitalize text-gray-800">{paymentAccount?.connection_status?.replaceAll("_", " ") || "Not connected"}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-3 text-sm">
+                        <span className="text-gray-500">GCash</span>
+                        <span className="font-medium text-gray-800">{paymentAccount?.gcash_enabled ? "Enabled" : "Not configured"}</span>
+                      </div>
+                      {paymentAccount?.account_id && (
+                        <div className="flex items-center justify-between gap-3 text-sm">
+                          <span className="text-gray-500">PayMongo account ID</span>
+                          <span className="max-w-[60%] truncate font-mono text-xs text-gray-700">{paymentAccount.account_id}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                    <div className="flex items-start gap-3">
+                      <Clock3 size={19} className="mt-0.5 shrink-0 text-amber-700" />
+                      <div>
+                        <p className="text-sm font-semibold text-amber-900">PayMongo linking is not available yet</p>
+                        <p className="mt-1 text-sm leading-6 text-amber-800">MineYu is preparing its platform integration. Linked Accounts access requires an eligible registered business account and PayMongo approval. You can continue setting up your store while this is pending.</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled
+                    title="Available after MineYu receives PayMongo Linked Accounts approval"
+                    className="mt-5 inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-gray-200 px-5 py-3 text-sm font-semibold text-gray-500 sm:w-auto"
+                  >
+                    <CreditCard size={17} />
+                    Connect PayMongo (Coming soon)
+                  </button>
+                </div>
+
+                <p className="mt-5 text-xs leading-5 text-gray-400">For security, PayMongo secret keys and webhook signing secrets will never be requested or stored in this dashboard form.</p>
+              </div>
+            </div>
+          )}
+
           {/* OTHER SECTIONS */}
 
-          {!["store", "products", "categories", "orders", "analytics"].includes(sectionKey) && (
+          {!["store", "products", "categories", "orders", "analytics", "payments"].includes(sectionKey) && (
             <div className="bg-white border border-gray-100 rounded-2xl p-6 md:p-8">
               <div className="flex items-center gap-3 mb-6">
                 <div className="w-2 h-2 bg-orange-500 rounded-full" />

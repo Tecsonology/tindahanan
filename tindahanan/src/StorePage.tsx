@@ -56,9 +56,11 @@ function StorePage() {
   const [orderNote, setOrderNote] = useState("");
   const [sendError, setSendError] = useState("");
   const [orderConfirmation, setOrderConfirmation] = useState<{
-    orderNumber: number | string;
-    trackingUrl: string;
-  } | null>(null);
+  orderNumber: number | string;
+  trackingUrl: string;
+  trackingToken?: string;
+  paymentError?: string;
+} | null>(null);
   const [copiedTrackingLink, setCopiedTrackingLink] = useState(false);
 
   // ============================================
@@ -389,58 +391,97 @@ function StorePage() {
     setCheckoutStep((previous) => Math.max(previous - 1, 1));
   };
 
+
+
+  const startPayMongoCheckout = async (trackingToken: string) => {
+  const { data, error } = await supabase.functions.invoke(
+    "create-paymongo-checkout",
+    {
+      body: {
+        tracking_token: trackingToken,
+      },
+    }
+  );
+
+  if (error) {
+  let errorMessage = error.message;
+
+  try {
+    const response = await error.context.json();
+    console.error("PayMongo checkout response:", response);
+
+    errorMessage =
+      response.error ||
+      response.message ||
+      errorMessage;
+  } catch {
+    console.error("Could not read Edge Function error response.");
+  }
+
+  throw new Error(errorMessage);
+}
+
+  if (!data?.checkout_url) {
+    throw new Error(
+      data?.error || "PayMongo did not return a checkout URL."
+    );
+  }
+
+  window.location.assign(data.checkout_url);
+};
+
   // ============================================
   // SEND ORDER
   // ============================================
 
   const handleSendOrder = async () => {
-    if (!store || cart.length === 0 || isSubmitting) return;
+  if (!store || cart.length === 0 || isSubmitting) return;
 
-    if (!customerName.trim()) {
-      setSendError("Please enter your name.");
-      setCheckoutStep(2);
-      return;
+  if (!customerName.trim()) {
+    setSendError("Please enter your name.");
+    setCheckoutStep(2);
+    return;
+  }
+
+  if (deliveryMethod !== "pickup" && !deliveryAddress.trim()) {
+    setSendError("Please enter your complete delivery address.");
+    setCheckoutStep(3);
+    return;
+  }
+
+  if (!store.deliveryMethods.includes(deliveryMethod)) {
+    setSendError("Please select a valid delivery method.");
+    setCheckoutStep(3);
+    return;
+  }
+
+  if (!store.payments.some((payment) => payment.method === paymentMethod)) {
+    setSendError("Please select a valid payment method.");
+    setCheckoutStep(4);
+    return;
+  }
+
+  const hasInvalidStock = cart.some((item) => {
+    if (item.product.stock === undefined || item.product.stock === null) {
+      return false;
     }
 
-    if (deliveryMethod !== "pickup" && !deliveryAddress.trim()) {
-      setSendError("Please enter your complete delivery address.");
-      setCheckoutStep(3);
-      return;
-    }
+    return getProductQuantity(item.product.id) > item.product.stock;
+  });
 
-    if (!store.deliveryMethods.includes(deliveryMethod)) {
-      setSendError("Please select a valid delivery method.");
-      setCheckoutStep(3);
-      return;
-    }
+  if (hasInvalidStock) {
+    setSendError("Some items exceed the available stock.");
+    setCheckoutStep(1);
+    return;
+  }
 
-    if (!store.payments.some((payment) => payment.method === paymentMethod)) {
-      setSendError("Please select a valid payment method.");
-      setCheckoutStep(4);
-      return;
-    }
+  setIsSubmitting(true);
+  setSendError("");
 
-    const hasInvalidStock = cart.some((item) => {
-      if (item.product.stock === undefined || item.product.stock === null) {
-        return false;
-      }
-
-      return getProductQuantity(item.product.id) > item.product.stock;
-    });
-
-    if (hasInvalidStock) {
-      setSendError("Some items exceed the available stock.");
-      setCheckoutStep(1);
-      return;
-    }
-
-    setIsSubmitting(true);
-    setSendError("");
-
-    //const messengerWindow = window.open("about:blank", "_blank");
-
-    try {
-      const { data, error } = await supabase.rpc("create_store_order_with_tracking", {
+  try {
+    const { data, error } = await supabase.rpc(
+      "create_store_order_with_tracking",
+      {
         p_store_id: store.id,
         p_customer_name: customerName.trim(),
         p_customer_phone: customerPhone.trim() || null,
@@ -465,54 +506,110 @@ function StorePage() {
             item_note: item.note?.trim() || null,
           };
         }),
-      });
-
-      console.log("ORDER RPC DATA:", data);
-console.log("ORDER RPC ERROR:", error);
-
-      if (error) {
-        throw error;
       }
+    );
 
-      const savedOrder = Array.isArray(data) ? data[0] : data;
+    console.log("ORDER RPC DATA:", data);
+    console.log("ORDER RPC ERROR:", error);
 
-      if (
-        !savedOrder?.id ||
-        savedOrder.order_number == null ||
-        typeof savedOrder.tracking_token !== "string" ||
-        !savedOrder.tracking_token
-      ) {
-        throw new Error(
-          "The order was saved, but its tracking link could not be created. Please contact the store."
-        );
-      }
-
-      const trackingUrl = `${window.location.origin}/track/${encodeURIComponent(
-        savedOrder.tracking_token
-      )}`;
-
-      setCart([]);
-      setIsCartOpen(false);
-      setCheckoutStep(1);
-      setSendError("");
-      setCopiedTrackingLink(false);
-      setOrderConfirmation({
-        orderNumber: savedOrder.order_number,
-        trackingUrl,
-      });
-    } catch (error) {
-      console.error("Order submission error:", error);
-      //messengerWindow?.close();
-
-      setSendError(
-        error instanceof Error
-          ? error.message
-          : "Something went wrong while saving your order. Please try again."
-      );
-    } finally {
-      setIsSubmitting(false);
+    if (error) {
+      throw error;
     }
-  };
+
+    const savedOrder = Array.isArray(data) ? data[0] : data;
+
+    if (
+      !savedOrder?.id ||
+      savedOrder.order_number == null ||
+      typeof savedOrder.tracking_token !== "string" ||
+      !savedOrder.tracking_token
+    ) {
+      throw new Error(
+        "The order was saved, but its tracking link could not be created. Please contact the store."
+      );
+    }
+
+    const trackingUrl = `${window.location.origin}/track/${encodeURIComponent(
+      savedOrder.tracking_token
+    )}`;
+
+    // Clear the cart after the order has been saved.
+    setCart([]);
+    setIsCartOpen(false);
+    setCheckoutStep(1);
+    setSendError("");
+    setCopiedTrackingLink(false);
+
+    // Start PayMongo checkout for GCash orders.
+    if (paymentMethod.toLowerCase() === "gcash") {
+      try {
+        await startPayMongoCheckout(savedOrder.tracking_token);
+
+        // The browser redirects to PayMongo.
+        return;
+      } catch (paymentError) {
+        console.error(
+          "Failed to initialize PayMongo checkout:",
+          paymentError
+        );
+
+        setOrderConfirmation({
+          orderNumber: savedOrder.order_number,
+          trackingUrl,
+          trackingToken: savedOrder.tracking_token,
+          paymentError:
+            paymentError instanceof Error
+              ? paymentError.message
+              : "Unable to start GCash payment.",
+        });
+
+        return;
+      }
+    }
+
+    // Other payment methods use the regular confirmation.
+    setOrderConfirmation({
+      orderNumber: savedOrder.order_number,
+      trackingUrl,
+    });
+  } catch (error) {
+    console.error("Order submission error:", error);
+
+    setSendError(
+      error instanceof Error
+        ? error.message
+        : "Something went wrong while saving your order. Please try again."
+    );
+  } finally {
+    setIsSubmitting(false);
+  }
+};
+
+const handleRetryPayMongo = async () => {
+  if (!orderConfirmation?.trackingToken || isSubmitting) return;
+
+  setIsSubmitting(true);
+
+  try {
+    await startPayMongoCheckout(orderConfirmation.trackingToken);
+  } catch (error) {
+    console.error("PayMongo retry error:", error);
+
+    setOrderConfirmation((previous) =>
+      previous
+        ? {
+            ...previous,
+            paymentError:
+              error instanceof Error
+                ? error.message
+                : "Unable to restart GCash payment.",
+          }
+        : previous
+    );
+  } finally {
+    setIsSubmitting(false);
+  }
+};
 
   // ============================================
   // LOADING
@@ -2144,16 +2241,19 @@ console.log("ORDER RPC ERROR:", error);
             </div>
 
             <h2
-              id="order-success-title"
-              className="mt-4 text-xl font-extrabold"
-            >
-              Order placed successfully!
-            </h2>
+  id="order-success-title"
+  className="mt-4 text-xl font-extrabold"
+>
+  {orderConfirmation.paymentError
+    ? "Order saved — payment pending"
+    : "Order placed successfully!"}
+</h2>
 
-            <p className="mt-2 text-sm text-white/65">
-              Your order has been saved. Keep your tracking link so you can
-              check its status and payment updates.
-            </p>
+<p className="mt-2 text-sm text-white/65">
+  {orderConfirmation.paymentError
+    ? "Your order is saved, but GCash checkout could not be started. You can retry your payment below."
+    : "Your order has been saved. Keep your tracking link so you can check its status and payment updates."}
+</p>
 
             <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.06] p-4">
               <p className="text-[10px] font-semibold uppercase tracking-widest text-white/45">
@@ -2163,6 +2263,27 @@ console.log("ORDER RPC ERROR:", error);
                 #{orderConfirmation.orderNumber}
               </p>
             </div>
+
+            {orderConfirmation.paymentError && (
+  <div className="mt-4 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-left">
+    <p className="text-xs font-semibold text-amber-300">
+      GCash Payment Not Started
+    </p>
+
+    <p className="mt-1 text-xs text-amber-100/80">
+      {orderConfirmation.paymentError}
+    </p>
+
+    <button
+      type="button"
+      onClick={handleRetryPayMongo}
+      disabled={isSubmitting}
+      className="mt-3 w-full rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-bold text-stone-950 transition hover:bg-amber-400 disabled:opacity-50"
+    >
+      {isSubmitting ? "Starting Checkout..." : "Retry GCash Payment"}
+    </button>
+  </div>
+)}
 
             <a
               href={orderConfirmation.trackingUrl}
