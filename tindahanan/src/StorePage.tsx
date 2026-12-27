@@ -55,7 +55,11 @@ function StorePage() {
 
   const [orderNote, setOrderNote] = useState("");
   const [sendError, setSendError] = useState("");
-  const [copiedOrder, setCopiedOrder] = useState(false);
+  const [orderConfirmation, setOrderConfirmation] = useState<{
+    orderNumber: number | string;
+    trackingUrl: string;
+  } | null>(null);
+  const [copiedTrackingLink, setCopiedTrackingLink] = useState(false);
 
   // ============================================
   // LOAD STORE FROM SUPABASE
@@ -386,53 +390,6 @@ function StorePage() {
   };
 
   // ============================================
-  // MESSENGER ORDER MESSAGE
-  // ============================================
-
-  const buildMessengerText = () => {
-    if (!store) return "";
-
-    const lines = [
-      `🛒 *NEW ORDER — ${store.name.toUpperCase()}*`,
-      "────────────────────",
-      ...cart.map((item, index) => {
-        const price = getProductPrice(item.product, item.size);
-
-        return [
-          `${index + 1}. ${item.quantity}x ${item.product.name}`,
-          item.size ? `   Size: ${item.size.sizeName}` : null,
-          `   ₱${price} × ${item.quantity} = ₱${price * item.quantity}`,
-          item.note ? `   Note: ${item.note}` : null,
-        ]
-          .filter(Boolean)
-          .join("\n");
-      }),
-      "────────────────────",
-      `Subtotal: ₱${subtotal}`,
-      deliveryMethod !== "pickup"
-        ? `Delivery Fee: ${
-            deliveryFee > 0 ? `₱${deliveryFee}` : "To be confirmed"
-          }`
-        : null,
-      `*TOTAL: ₱${grandTotal}${
-        deliveryMethod !== "pickup" && deliveryFee === 0
-          ? " + delivery fee"
-          : ""
-      }*`,
-      "",
-      `👤 Customer: ${customerName}`,
-      customerPhone ? `📱 Contact: ${customerPhone}` : null,
-      `🛵 Method: ${deliveryMethod.toUpperCase()}`,
-      deliveryMethod !== "pickup" ? `📍 Address: ${deliveryAddress}` : null,
-      `💳 Payment: ${paymentMethod.toUpperCase()}`,
-      orderNote ? `📝 Note: ${orderNote}` : null,
-      `#MineYu - ${slug?.toUpperCase()}`,
-    ].filter(Boolean);
-
-    return lines.join("\n");
-  };
-
-  // ============================================
   // SEND ORDER
   // ============================================
 
@@ -477,23 +434,13 @@ function StorePage() {
       return;
     }
 
-    const primaryContact =
-      store.contacts.find((contact) => contact.isPrimary) ?? store.contacts[0];
-
-    const baseUrl = store.messengerUrl || primaryContact?.url;
-
-    if (!baseUrl) {
-      setSendError("This store has not configured a Messenger contact yet.");
-      return;
-    }
-
     setIsSubmitting(true);
     setSendError("");
 
     //const messengerWindow = window.open("about:blank", "_blank");
 
     try {
-      const { data, error } = await supabase.rpc("create_store_order", {
+      const { data, error } = await supabase.rpc("create_store_order_with_tracking", {
         p_store_id: store.id,
         p_customer_name: customerName.trim(),
         p_customer_phone: customerPhone.trim() || null,
@@ -520,46 +467,39 @@ function StorePage() {
         }),
       });
 
+      console.log("ORDER RPC DATA:", data);
+console.log("ORDER RPC ERROR:", error);
+
       if (error) {
         throw error;
       }
 
       const savedOrder = Array.isArray(data) ? data[0] : data;
 
-      if (!savedOrder?.id || savedOrder.order_number == null) {
-        throw new Error("Order was not saved correctly.");
+      if (
+        !savedOrder?.id ||
+        savedOrder.order_number == null ||
+        typeof savedOrder.tracking_token !== "string" ||
+        !savedOrder.tracking_token
+      ) {
+        throw new Error(
+          "The order was saved, but its tracking link could not be created. Please contact the store."
+        );
       }
 
-      const message =
-        `${buildMessengerText()}\n\n` +
-        `ORDER NUMBER: #${savedOrder.order_number}`;
-
-      //const separator = baseUrl.includes("?") ? "&" : "?";
-      //const targetUrl = `${baseUrl}${separator}text=${encodeURIComponent(message)}`;
-
-     // if (messengerWindow) {
-       // messengerWindow.location.href = targetUrl;
-      //}
-
-      try {
-        await navigator.clipboard.writeText(message);
-        setCopiedOrder(true);
-
-        window.setTimeout(() => {
-          setCopiedOrder(false);
-        }, 5000);
-      } catch {
-        setCopiedOrder(false);
-      }
+      const trackingUrl = `${window.location.origin}/track/${encodeURIComponent(
+        savedOrder.tracking_token
+      )}`;
 
       setCart([]);
       setIsCartOpen(false);
       setCheckoutStep(1);
       setSendError("");
-
-      window.alert(
-        `Your order has been saved successfully!\n\nOrder Number: #${savedOrder.order_number}`
-      );
+      setCopiedTrackingLink(false);
+      setOrderConfirmation({
+        orderNumber: savedOrder.order_number,
+        trackingUrl,
+      });
     } catch (error) {
       console.error("Order submission error:", error);
       //messengerWindow?.close();
@@ -2177,7 +2117,7 @@ function StorePage() {
 
               {checkoutStep === 5 && (
                 <p className={`mt-3 text-center text-[10px] ${t.subtle}`}>
-                  Your order details will be prepared in Messenger.
+                  Your order will be saved securely and a tracking link will be provided.
                 </p>
               )}
             </div>
@@ -2185,10 +2125,80 @@ function StorePage() {
         </div>
       )}
 
-      {/* COPIED ORDER FEEDBACK */}
-      {copiedOrder && (
-        <div className="fixed bottom-24 left-1/2 z-[70] -translate-x-1/2 rounded-xl border border-white/15 bg-stone-900/90 px-4 py-2.5 text-xs font-semibold text-white shadow-2xl backdrop-blur-xl">
-          ✓ Order summary copied!
+      {/* ORDER SUCCESS + TRACKING LINK */}
+      {orderConfirmation && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+          role="presentation"
+          onClick={() => setOrderConfirmation(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="order-success-title"
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-md rounded-3xl border border-white/15 bg-stone-950 p-6 text-center text-white shadow-2xl"
+          >
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-emerald-400/30 bg-emerald-500/15 text-3xl text-emerald-300">
+              ✓
+            </div>
+
+            <h2
+              id="order-success-title"
+              className="mt-4 text-xl font-extrabold"
+            >
+              Order placed successfully!
+            </h2>
+
+            <p className="mt-2 text-sm text-white/65">
+              Your order has been saved. Keep your tracking link so you can
+              check its status and payment updates.
+            </p>
+
+            <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.06] p-4">
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-white/45">
+                Order Number
+              </p>
+              <p className="mt-1 text-2xl font-extrabold">
+                #{orderConfirmation.orderNumber}
+              </p>
+            </div>
+
+            <a
+              href={orderConfirmation.trackingUrl}
+              className="mt-5 flex w-full items-center justify-center rounded-xl px-5 py-3.5 text-sm font-bold text-white shadow-lg transition hover:brightness-110"
+              style={{ backgroundColor: brandColor }}
+            >
+              Track My Order →
+            </a>
+
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(
+                    orderConfirmation.trackingUrl
+                  );
+                  setCopiedTrackingLink(true);
+                } catch {
+                  setSendError(
+                    "Unable to copy the tracking link. Please use the Track My Order button."
+                  );
+                }
+              }}
+              className="mt-2 w-full rounded-xl border border-white/15 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/15"
+            >
+              {copiedTrackingLink ? "✓ Tracking Link Copied" : "Copy Tracking Link"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setOrderConfirmation(null)}
+              className="mt-4 text-xs font-semibold text-white/55 underline underline-offset-4 hover:text-white"
+            >
+              Continue browsing
+            </button>
+          </div>
         </div>
       )}
     </div>

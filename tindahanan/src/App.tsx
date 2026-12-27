@@ -29,6 +29,7 @@ import KitchenDisplay from "./components/kitchen/KitchenDisplay";
 import NewProductPage from "./components/products/NewProductPage";
 import EditProductPage from "./components/products/EditProductPage";
 import SuperAdminDashboard from "./components/super-admin/SuperAdminDashboard";
+import OrderTracking from "./pages/OrderTracking";
 
 // SUPER ADMIN
 
@@ -40,6 +41,8 @@ function App() {
         {/* PUBLIC ROUTES */}
         <Route path="/" element={<Homepage />} />
         <Route path="/t/:slug" element={<StorePage />} />
+        <Route path="/track/:token" element={<OrderTracking />} />
+
 
         {/* AUTH ROUTES */}
         <Route path="/login" element={<LoginPage />} />
