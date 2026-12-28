@@ -1,5 +1,6 @@
 import { useLocation, Link } from "react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import * as XLSX from "xlsx";
 
 import {
   Store,
@@ -27,6 +28,10 @@ import {
   Mail,
   ChevronDown,
   ChevronUp,
+  FileSpreadsheet,
+  Upload,
+  Download,
+  CheckCircle2,
 } from "lucide-react";
 
 import type { ElementType } from "react";
@@ -127,6 +132,40 @@ interface StorePaymentAccount {
   connected_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+interface ParsedSize {
+  size_name: string;
+  price: number;
+  stock: number | null;
+  is_available: boolean;
+  sort_order: number;
+}
+
+interface ParsedProductRow {
+  rowNumber: number;
+  name: string;
+  categoryName: string;
+  description: string | null;
+  price: number;
+  stock: number | null;
+  status: string;
+  is_featured: boolean;
+  image_url: string | null;
+  sort_order: number;
+  sizes: ParsedSize[];
+  error?: string;
+}
+
+interface ParsedCategoryRow {
+  rowNumber: number;
+  name: string;
+  description: string | null;
+  image_url: string | null;
+  sort_order: number;
+  is_active: boolean;
+  isDuplicate?: boolean;
+  error?: string;
 }
 
 // ============================================
@@ -283,6 +322,112 @@ const orderStatusTransitions: Record<string, string[]> = {
   cancelled: [],
 };
 
+const VALID_PRODUCT_STATUSES = new Set(["available", "soldout", "hidden"]);
+
+const parseBoolean = (val: unknown, defaultValue = false): boolean => {
+  if (typeof val === "boolean") return val;
+  const s = String(val ?? "").trim().toLowerCase();
+  if (!s) return defaultValue;
+  if (["true", "1", "yes", "y", "active"].includes(s)) return true;
+  if (["false", "0", "no", "n", "inactive"].includes(s)) return false;
+  return defaultValue;
+};
+
+const parseNullableNumber = (val: unknown): number | null => {
+  if (val === null || val === undefined || String(val).trim() === "") {
+    return null;
+  }
+  const num = Number(val);
+  return Number.isFinite(num) ? num : null;
+};
+
+const parseSizes = (raw: unknown): ParsedSize[] => {
+  const str = String(raw ?? "").trim();
+  if (!str) return [];
+
+  return str
+    .split("|")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part, index) => {
+      const [sizeNameRaw, priceRaw, stockRaw] = part
+        .split(":")
+        .map((s) => s.trim());
+      const price = Number(priceRaw);
+      if (!sizeNameRaw || !Number.isFinite(price) || price < 0) {
+        return null;
+      }
+      return {
+        size_name: sizeNameRaw,
+        price,
+        stock: parseNullableNumber(stockRaw),
+        is_available: true,
+        sort_order: index,
+      };
+    })
+    .filter((s): s is ParsedSize => s !== null);
+};
+
+const extractSheetRowsByHeader = (
+  worksheet: XLSX.WorkSheet,
+  requiredColumns: string[]
+): {
+  headerRowIndex: number;
+  rows: Array<{ rowNumber: number; normalized: Record<string, unknown> }>;
+} => {
+  const matrix = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
+    header: 1,
+    defval: "",
+  });
+
+  const headerRowIndex = matrix.findIndex((row) => {
+    const cells = row.map((cell) => String(cell ?? "").trim().toLowerCase());
+    return requiredColumns.every((col) => cells.includes(col));
+  });
+
+  if (headerRowIndex === -1) {
+    throw new Error(
+      `Could not find a header row containing: ${requiredColumns.join(", ")}.`
+    );
+  }
+
+  const headers = matrix[headerRowIndex].map((cell) =>
+    String(cell ?? "").trim().toLowerCase()
+  );
+
+  const rows: Array<{
+    rowNumber: number;
+    normalized: Record<string, unknown>;
+  }> = [];
+
+  matrix.slice(headerRowIndex + 1).forEach((rawRow, idx) => {
+    const normalized: Record<string, unknown> = {};
+    headers.forEach((header, colIdx) => {
+      if (header) normalized[header] = rawRow[colIdx] ?? "";
+    });
+
+    const hasAnyValue = Object.values(normalized).some(
+      (v) => String(v ?? "").trim() !== ""
+    );
+    if (!hasAnyValue) return;
+
+    const firstColValue = String(normalized.name ?? "").trim().toLowerCase();
+    if (
+      firstColValue.startsWith("total") ||
+      firstColValue.includes("average")
+    ) {
+      return;
+    }
+
+    rows.push({
+      rowNumber: headerRowIndex + idx + 2,
+      normalized,
+    });
+  });
+
+  return { headerRowIndex, rows };
+};
+
 // ============================================
 // COMPONENT
 // ============================================
@@ -297,6 +442,7 @@ function DashboardSectionPage() {
   // Products & Categories
   const [products, setProducts] = useState<ProductWithDetails[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [productToDelete, setProductToDelete] =
     useState<ProductWithDetails | null>(null);
   const [deletingProductId, setDeletingProductId] = useState<string | null>(
@@ -310,6 +456,24 @@ function DashboardSectionPage() {
     null
   );
   const [deleteCategoryError, setDeleteCategoryError] = useState("");
+
+  // Excel Product Import Modal State
+  const [showImportModal, setShowImportModal] = useState(false);
+  const importFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [importFileName, setImportFileName] = useState("");
+  const [importRows, setImportRows] = useState<ParsedProductRow[]>([]);
+  const [importParseError, setImportParseError] = useState("");
+  const [importSubmitError, setImportSubmitError] = useState("");
+  const [importingProducts, setImportingProducts] = useState(false);
+
+  // Excel Category Import Modal State
+  const [showCategoryImportModal, setShowCategoryImportModal] = useState(false);
+  const catImportFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [catImportFileName, setCatImportFileName] = useState("");
+  const [catImportRows, setCatImportRows] = useState<ParsedCategoryRow[]>([]);
+  const [catImportParseError, setCatImportParseError] = useState("");
+  const [catImportSubmitError, setCatImportSubmitError] = useState("");
+  const [importingCategories, setImportingCategories] = useState(false);
 
   // Orders
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -415,6 +579,7 @@ function DashboardSectionPage() {
             sizes: sizeList.filter((s) => s.product_id === product.id),
           }));
 
+          setCategories(categoryList);
           setProducts(formattedProducts);
         }
 
@@ -506,7 +671,7 @@ function DashboardSectionPage() {
     return () => {
       cancelled = true;
     };
-  }, [sectionKey, selectedStore?.id, storeLoading]);
+  }, [sectionKey, selectedStore?.id, storeLoading, refreshKey]);
 
   // ==========================================
   // FETCH PAYMENT CONNECTION
@@ -657,6 +822,469 @@ function DashboardSectionPage() {
       void supabase.removeChannel(channel);
     };
   }, [selectedStore?.id, sectionKey, storeLoading]);
+
+  // ==========================================
+  // EXCEL PRODUCT IMPORT HANDLERS
+  // ==========================================
+
+  const resetImportModalState = () => {
+    setImportFileName("");
+    setImportRows([]);
+    setImportParseError("");
+    setImportSubmitError("");
+    if (importFileInputRef.current) {
+      importFileInputRef.current.value = "";
+    }
+  };
+
+  const openImportModal = () => {
+    resetImportModalState();
+    setShowImportModal(true);
+  };
+
+  const closeImportModal = () => {
+    if (importingProducts) return;
+    setShowImportModal(false);
+    resetImportModalState();
+  };
+
+  const handleDownloadImportTemplate = () => {
+    const sampleData = [
+      {
+        name: "Americano",
+        category: "Coffee",
+        description: "Classic espresso-based coffee.",
+        price: 59,
+        stock: "",
+        status: "available",
+        is_featured: "no",
+        image_url: "",
+        sort_order: 1,
+        sizes: "Hot:59:|Iced:69:",
+      },
+      {
+        name: "Wintermelon",
+        category: "Milktea",
+        description: "Refreshing wintermelon milk tea.",
+        price: 69,
+        stock: "",
+        status: "available",
+        is_featured: "no",
+        image_url: "",
+        sort_order: 2,
+        sizes: "Small:69:|Big:79:",
+      },
+    ];
+
+    const worksheet = XLSX.utils.json_to_sheet(sampleData);
+    worksheet["!cols"] = [
+      { wch: 26 },
+      { wch: 16 },
+      { wch: 45 },
+      { wch: 10 },
+      { wch: 10 },
+      { wch: 12 },
+      { wch: 12 },
+      { wch: 28 },
+      { wch: 10 },
+      { wch: 30 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Products");
+    XLSX.writeFile(workbook, "mineyu-products-template.xlsx");
+  };
+
+  const handleImportFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setImportParseError("");
+    setImportSubmitError("");
+    setImportFileName(file.name);
+
+    try {
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: "array" });
+      const sheetName =
+        workbook.SheetNames.find((n) => n.trim().toLowerCase() === "products") ||
+        workbook.SheetNames[0];
+      if (!sheetName) {
+        throw new Error("The uploaded file has no sheets.");
+      }
+
+      const worksheet = workbook.Sheets[sheetName];
+      const { rows } = extractSheetRowsByHeader(worksheet, ["name", "price"]);
+
+      if (rows.length === 0) {
+        throw new Error("No product rows found in the spreadsheet.");
+      }
+
+      const parsed: ParsedProductRow[] = rows.map(
+        ({ rowNumber, normalized }, idx) => {
+          const name = String(normalized.name ?? "").trim();
+          const categoryName = String(normalized.category ?? "").trim();
+          const description =
+            String(normalized.description ?? "").trim() || null;
+          const priceCell = String(normalized.price ?? "").trim();
+          const cleanedPrice = priceCell.replace(/[₱,\s]/g, "");
+          const rawPrice = Number(cleanedPrice);
+          const stock = parseNullableNumber(normalized.stock);
+          const rawStatus = String(normalized.status ?? "available")
+            .trim()
+            .toLowerCase();
+          const status = VALID_PRODUCT_STATUSES.has(rawStatus)
+            ? rawStatus
+            : "available";
+          const is_featured = parseBoolean(normalized.is_featured, false);
+          const image_url = String(normalized.image_url ?? "").trim() || null;
+          const sort_order = parseNullableNumber(normalized.sort_order) ?? idx;
+          const sizes = parseSizes(normalized.sizes);
+
+          const errors: string[] = [];
+          if (!name) errors.push("Missing name");
+          if (!cleanedPrice || !Number.isFinite(rawPrice) || rawPrice < 0) {
+            errors.push("Invalid price");
+          }
+
+          return {
+            rowNumber,
+            name,
+            categoryName,
+            description,
+            price: Number.isFinite(rawPrice) ? rawPrice : 0,
+            stock,
+            status,
+            is_featured,
+            image_url,
+            sort_order,
+            sizes,
+            error: errors.length > 0 ? errors.join(", ") : undefined,
+          };
+        }
+      );
+
+      setImportRows(parsed);
+    } catch (err) {
+      setImportRows([]);
+      setImportParseError(
+        err instanceof Error ? err.message : "Failed to read Excel file."
+      );
+    } finally {
+      if (importFileInputRef.current) {
+        importFileInputRef.current.value = "";
+      }
+    }
+  };
+
+  const validImportRows = importRows.filter((r) => !r.error);
+  const invalidImportCount = importRows.length - validImportRows.length;
+
+  const handleImportProducts = async () => {
+    if (!selectedStore || validImportRows.length === 0) return;
+
+    try {
+      setImportingProducts(true);
+      setImportSubmitError("");
+
+      const categoryMap = new Map<string, string>();
+      categories.forEach((cat) => {
+        categoryMap.set(cat.name.trim().toLowerCase(), cat.id);
+      });
+
+      const missingCategoryNames = Array.from(
+        new Set(
+          validImportRows
+            .map((r) => r.categoryName)
+            .filter(
+              (name) => name && !categoryMap.has(name.trim().toLowerCase())
+            )
+        )
+      );
+
+      if (missingCategoryNames.length > 0) {
+        const newCategoriesPayload = missingCategoryNames.map(
+          (name, index) => ({
+            store_id: selectedStore.id,
+            name,
+            sort_order: categories.length + index,
+            is_active: true,
+          })
+        );
+
+        const { data: createdCategories, error: catError } = await supabase
+          .from("categories")
+          .insert(newCategoriesPayload)
+          .select("id, name");
+
+        if (catError) throw catError;
+
+        (createdCategories || []).forEach((cat) => {
+          categoryMap.set(cat.name.trim().toLowerCase(), cat.id);
+        });
+      }
+
+      const productsPayload = validImportRows.map((row) => ({
+        store_id: selectedStore.id,
+        category_id: row.categoryName
+          ? categoryMap.get(row.categoryName.trim().toLowerCase()) ?? null
+          : null,
+        name: row.name,
+        description: row.description,
+        image_url: row.image_url,
+        price: row.price,
+        status: row.status,
+        stock: row.stock,
+        is_featured: row.is_featured,
+        sort_order: row.sort_order,
+      }));
+
+      const { data: insertedProducts, error: productError } = await supabase
+        .from("products")
+        .insert(productsPayload)
+        .select("id");
+
+      if (productError) throw productError;
+
+      if (insertedProducts && insertedProducts.length === validImportRows.length) {
+        const sizesPayload: Array<{
+          product_id: string;
+          size_name: string;
+          price: number;
+          stock: number | null;
+          is_available: boolean;
+          sort_order: number;
+        }> = [];
+
+        validImportRows.forEach((row, index) => {
+          const productId = insertedProducts[index].id;
+          row.sizes.forEach((size) => {
+            sizesPayload.push({
+              product_id: productId,
+              size_name: size.size_name,
+              price: size.price,
+              stock: size.stock,
+              is_available: size.is_available,
+              sort_order: size.sort_order,
+            });
+          });
+        });
+
+        if (sizesPayload.length > 0) {
+          const { error: sizeError } = await supabase
+            .from("product_sizes")
+            .insert(sizesPayload);
+
+          if (sizeError) throw sizeError;
+        }
+      }
+
+      setShowImportModal(false);
+      resetImportModalState();
+      setRefreshKey((k) => k + 1);
+    } catch (err) {
+      console.error("Failed to import products:", err);
+      setImportSubmitError(
+        err instanceof Error ? err.message : "Failed to import products."
+      );
+    } finally {
+      setImportingProducts(false);
+    }
+  };
+
+  // ==========================================
+  // EXCEL CATEGORY IMPORT HANDLERS
+  // ==========================================
+
+  const resetCategoryImportState = () => {
+    setCatImportFileName("");
+    setCatImportRows([]);
+    setCatImportParseError("");
+    setCatImportSubmitError("");
+    if (catImportFileInputRef.current) {
+      catImportFileInputRef.current.value = "";
+    }
+  };
+
+  const openCategoryImportModal = () => {
+    resetCategoryImportState();
+    setShowCategoryImportModal(true);
+  };
+
+  const closeCategoryImportModal = () => {
+    if (importingCategories) return;
+    setShowCategoryImportModal(false);
+    resetCategoryImportState();
+  };
+
+  const handleDownloadCategoryTemplate = () => {
+    const sampleCategories = [
+      {
+        name: "Coffee",
+        description: "Hot and iced espresso-based drinks.",
+        image_url: "",
+        sort_order: 1,
+        is_active: "yes",
+      },
+      {
+        name: "Milktea",
+        description: "Small and big milk tea selections.",
+        image_url: "",
+        sort_order: 2,
+        is_active: "yes",
+      },
+      {
+        name: "Fruit Soda",
+        description: "Sparkling fruit sodas.",
+        image_url: "",
+        sort_order: 3,
+        is_active: "yes",
+      },
+      {
+        name: "Ube Series",
+        description: "Signature ube coffee and latte blends.",
+        image_url: "",
+        sort_order: 4,
+        is_active: "yes",
+      },
+    ];
+
+    const worksheet = XLSX.utils.json_to_sheet(sampleCategories);
+    worksheet["!cols"] = [
+      { wch: 22 },
+      { wch: 42 },
+      { wch: 28 },
+      { wch: 12 },
+      { wch: 12 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Categories");
+    XLSX.writeFile(workbook, "mineyu-categories-template.xlsx");
+  };
+
+  const handleCategoryImportFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setCatImportParseError("");
+    setCatImportSubmitError("");
+    setCatImportFileName(file.name);
+
+    try {
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: "array" });
+      const sheetName =
+        workbook.SheetNames.find(
+          (n) => n.trim().toLowerCase() === "categories"
+        ) || workbook.SheetNames[0];
+      if (!sheetName) {
+        throw new Error("The uploaded file has no sheets.");
+      }
+
+      const worksheet = workbook.Sheets[sheetName];
+      const { rows } = extractSheetRowsByHeader(worksheet, ["name"]);
+
+      if (rows.length === 0) {
+        throw new Error("No category rows found in the spreadsheet.");
+      }
+
+      const existingNames = new Set(
+        categories.map((c) => c.name.trim().toLowerCase())
+      );
+      const seenInFile = new Set<string>();
+
+      const parsed: ParsedCategoryRow[] = rows.map(
+        ({ rowNumber, normalized }, idx) => {
+          const name = String(normalized.name ?? "").trim();
+          const lower = name.toLowerCase();
+          const description =
+            String(normalized.description ?? "").trim() || null;
+          const image_url = String(normalized.image_url ?? "").trim() || null;
+          const sort_order =
+            parseNullableNumber(normalized.sort_order) ??
+            categories.length + idx;
+          const is_active = parseBoolean(normalized.is_active, true);
+
+          let error: string | undefined;
+          let isDuplicate = false;
+
+          if (!name) {
+            error = "Missing name";
+          } else if (existingNames.has(lower) || seenInFile.has(lower)) {
+            isDuplicate = true;
+            error = "Duplicate (skip)";
+          } else {
+            seenInFile.add(lower);
+          }
+
+          return {
+            rowNumber,
+            name,
+            description,
+            image_url,
+            sort_order,
+            is_active,
+            isDuplicate,
+            error,
+          };
+        }
+      );
+
+      setCatImportRows(parsed);
+    } catch (err) {
+      setCatImportRows([]);
+      setCatImportParseError(
+        err instanceof Error ? err.message : "Failed to read Excel file."
+      );
+    } finally {
+      if (catImportFileInputRef.current) {
+        catImportFileInputRef.current.value = "";
+      }
+    }
+  };
+
+  const validCategoryRows = catImportRows.filter((r) => !r.error);
+  const skippedCategoryCount = catImportRows.length - validCategoryRows.length;
+
+  const handleImportCategories = async () => {
+    if (!selectedStore || validCategoryRows.length === 0) return;
+
+    try {
+      setImportingCategories(true);
+      setCatImportSubmitError("");
+
+      const payload = validCategoryRows.map((row) => ({
+        store_id: selectedStore.id,
+        name: row.name,
+        description: row.description,
+        image_url: row.image_url,
+        sort_order: row.sort_order,
+        is_active: row.is_active,
+      }));
+
+      const { error: insertError } = await supabase
+        .from("categories")
+        .insert(payload);
+
+      if (insertError) throw insertError;
+
+      setShowCategoryImportModal(false);
+      resetCategoryImportState();
+      setRefreshKey((k) => k + 1);
+    } catch (err) {
+      console.error("Failed to import categories:", err);
+      setCatImportSubmitError(
+        err instanceof Error ? err.message : "Failed to import categories."
+      );
+    } finally {
+      setImportingCategories(false);
+    }
+  };
 
   // ==========================================
   // ORDER ACTIONS
@@ -897,7 +1525,8 @@ function DashboardSectionPage() {
             No products yet
           </h3>
           <p className="mt-1.5 text-sm text-slate-500">
-            Start adding products to {selectedStore?.name}.
+            Start adding products to {selectedStore?.name} or import them from
+            Excel.
           </p>
         </div>
       );
@@ -1058,7 +1687,8 @@ function DashboardSectionPage() {
             No categories yet
           </h3>
           <p className="mt-1.5 text-sm text-slate-500">
-            Create categories for {selectedStore?.name}.
+            Create categories for {selectedStore?.name} or import them from
+            Excel.
           </p>
         </div>
       );
@@ -1161,7 +1791,6 @@ function DashboardSectionPage() {
 
     return (
       <div className="space-y-6">
-        {/* KPI Row */}
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-4">
             <p className="text-xs font-medium text-slate-500">Total Orders</p>
@@ -1192,7 +1821,6 @@ function DashboardSectionPage() {
           </div>
         </div>
 
-        {/* Filters */}
         <div className="flex flex-col gap-3 sm:flex-row">
           <input
             type="text"
@@ -1218,7 +1846,6 @@ function DashboardSectionPage() {
           </select>
         </div>
 
-        {/* Order List */}
         {filteredOrders.length === 0 ? (
           <div className="py-16 text-center">
             <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-50 text-orange-500">
@@ -1570,27 +2197,49 @@ function DashboardSectionPage() {
           )}
 
           {sectionKey === "products" && selectedStore && (
-            <Link
-              to={`/dashboard/products/new?storeId=${encodeURIComponent(
-                selectedStore.id
-              )}`}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-orange-600"
-            >
-              <Plus size={17} />
-              Add Product
-            </Link>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={openImportModal}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:border-orange-300 hover:bg-orange-50/50 hover:text-orange-600"
+              >
+                <FileSpreadsheet size={17} />
+                Import Excel
+              </button>
+
+              <Link
+                to={`/dashboard/products/new?storeId=${encodeURIComponent(
+                  selectedStore.id
+                )}`}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-orange-600"
+              >
+                <Plus size={17} />
+                Add Product
+              </Link>
+            </div>
           )}
 
           {sectionKey === "categories" && selectedStore && (
-            <Link
-              to={`/dashboard/categories/new?storeId=${encodeURIComponent(
-                selectedStore.id
-              )}`}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-orange-600"
-            >
-              <Plus size={17} />
-              Add Category
-            </Link>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={openCategoryImportModal}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:border-orange-300 hover:bg-orange-50/50 hover:text-orange-600"
+              >
+                <FileSpreadsheet size={17} />
+                Import Excel
+              </button>
+
+              <Link
+                to={`/dashboard/categories/new?storeId=${encodeURIComponent(
+                  selectedStore.id
+                )}`}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-orange-600"
+              >
+                <Plus size={17} />
+                Add Category
+              </Link>
+            </div>
           )}
         </div>
       </div>
@@ -1857,6 +2506,380 @@ function DashboardSectionPage() {
         </>
       )}
 
+      {/* Import Products Excel Modal */}
+      {showImportModal && selectedStore && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-3xl border border-slate-200/80 bg-white shadow-2xl">
+            <div className="flex items-start justify-between border-b border-slate-100 p-6">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 ring-1 ring-inset ring-emerald-500/15">
+                  <FileSpreadsheet size={22} />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Import Products from Excel
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Bulk upload products into {selectedStore.name}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={importingProducts}
+                onClick={closeImportModal}
+                className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+                aria-label="Close import modal"
+              >
+                <X size={19} />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto p-6">
+              <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    Need a formatting guide?
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Download the template with example rows. New categories are
+                    created automatically.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDownloadImportTemplate}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-orange-300 hover:text-orange-600"
+                >
+                  <Download size={14} />
+                  Download Template
+                </button>
+              </div>
+
+              <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/40 px-6 py-8 text-center transition hover:border-orange-400 hover:bg-orange-50/30">
+                <input
+                  ref={importFileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={(e) => void handleImportFileChange(e)}
+                  className="sr-only"
+                  disabled={importingProducts}
+                />
+                <Upload className="mb-2.5 h-7 w-7 text-orange-500" />
+                <p className="text-sm font-semibold text-slate-900">
+                  {importFileName
+                    ? `Selected: ${importFileName}`
+                    : "Click to upload Excel file"}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Supports .xlsx, .xls, and .csv
+                </p>
+              </label>
+
+              {(importParseError || importSubmitError) && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-medium text-rose-700">
+                  <AlertCircle size={16} className="mt-0.5 shrink-0" />
+                  <span>{importParseError || importSubmitError}</span>
+                </div>
+              )}
+
+              {importRows.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                      <CheckCircle2 size={14} />
+                      {validImportRows.length} valid{" "}
+                      {validImportRows.length === 1 ? "product" : "products"}{" "}
+                      ready
+                    </span>
+                    {invalidImportCount > 0 && (
+                      <span className="font-semibold text-rose-600">
+                        {invalidImportCount} row(s) will be skipped due to
+                        errors
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="max-h-60 overflow-auto rounded-2xl border border-slate-200/80">
+                    <table className="w-full text-left text-xs">
+                      <thead className="sticky top-0 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        <tr>
+                          <th className="px-3 py-2.5">Row</th>
+                          <th className="px-3 py-2.5">Name</th>
+                          <th className="px-3 py-2.5">Category</th>
+                          <th className="px-3 py-2.5">Price</th>
+                          <th className="px-3 py-2.5">Sizes</th>
+                          <th className="px-3 py-2.5">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {importRows.map((row) => (
+                          <tr
+                            key={row.rowNumber}
+                            className={
+                              row.error ? "bg-rose-50/50" : "bg-white"
+                            }
+                          >
+                            <td className="px-3 py-2 tabular-nums text-slate-400">
+                              {row.rowNumber}
+                            </td>
+                            <td className="px-3 py-2 font-medium text-slate-900">
+                              {row.name || (
+                                <span className="text-rose-600">Missing</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 text-slate-600">
+                              {row.categoryName || "Uncategorized"}
+                            </td>
+                            <td className="px-3 py-2 tabular-nums text-slate-900">
+                              {formatPrice(row.price)}
+                            </td>
+                            <td className="px-3 py-2 text-slate-500">
+                              {row.sizes.length > 0
+                                ? `${row.sizes.length} size(s)`
+                                : "—"}
+                            </td>
+                            <td className="px-3 py-2">
+                              {row.error ? (
+                                <span className="font-semibold text-rose-600">
+                                  {row.error}
+                                </span>
+                              ) : (
+                                <span className="capitalize text-emerald-700">
+                                  {row.status}
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-3 border-t border-slate-100 p-6">
+              <button
+                type="button"
+                disabled={importingProducts}
+                onClick={closeImportModal}
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={importingProducts || validImportRows.length === 0}
+                onClick={() => void handleImportProducts()}
+                className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {importingProducts ? (
+                  <>
+                    <RefreshCw size={16} className="animate-spin" />
+                    Importing...
+                  </>
+                ) : (
+                  <>
+                    <Upload size={16} />
+                    Import{" "}
+                    {validImportRows.length > 0
+                      ? validImportRows.length
+                      : ""}{" "}
+                    Products
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Import Categories Excel Modal */}
+      {showCategoryImportModal && selectedStore && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-3xl border border-slate-200/80 bg-white shadow-2xl">
+            <div className="flex items-start justify-between border-b border-slate-100 p-6">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-50 text-orange-600 ring-1 ring-inset ring-orange-500/15">
+                  <FileSpreadsheet size={22} />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Import Categories from Excel
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Bulk upload categories into {selectedStore.name}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={importingCategories}
+                onClick={closeCategoryImportModal}
+                className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+                aria-label="Close category import modal"
+              >
+                <X size={19} />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto p-6">
+              <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    Need a category template?
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Columns: name, description, image_url, sort_order,
+                    is_active.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDownloadCategoryTemplate}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-orange-300 hover:text-orange-600"
+                >
+                  <Download size={14} />
+                  Download Template
+                </button>
+              </div>
+
+              <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/40 px-6 py-8 text-center transition hover:border-orange-400 hover:bg-orange-50/30">
+                <input
+                  ref={catImportFileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={(e) => void handleCategoryImportFileChange(e)}
+                  className="sr-only"
+                  disabled={importingCategories}
+                />
+                <Upload className="mb-2.5 h-7 w-7 text-orange-500" />
+                <p className="text-sm font-semibold text-slate-900">
+                  {catImportFileName
+                    ? `Selected: ${catImportFileName}`
+                    : "Click to upload Excel file"}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Supports .xlsx, .xls, and .csv
+                </p>
+              </label>
+
+              {(catImportParseError || catImportSubmitError) && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-medium text-rose-700">
+                  <AlertCircle size={16} className="mt-0.5 shrink-0" />
+                  <span>{catImportParseError || catImportSubmitError}</span>
+                </div>
+              )}
+
+              {catImportRows.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                      <CheckCircle2 size={14} />
+                      {validCategoryRows.length} valid{" "}
+                      {validCategoryRows.length === 1
+                        ? "category"
+                        : "categories"}{" "}
+                      ready
+                    </span>
+                    {skippedCategoryCount > 0 && (
+                      <span className="font-semibold text-amber-700">
+                        {skippedCategoryCount} row(s) skipped (duplicate or
+                        invalid)
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="max-h-60 overflow-auto rounded-2xl border border-slate-200/80">
+                    <table className="w-full text-left text-xs">
+                      <thead className="sticky top-0 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        <tr>
+                          <th className="px-3 py-2.5">Row</th>
+                          <th className="px-3 py-2.5">Name</th>
+                          <th className="px-3 py-2.5">Order</th>
+                          <th className="px-3 py-2.5">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {catImportRows.map((row) => (
+                          <tr
+                            key={row.rowNumber}
+                            className={
+                              row.error ? "bg-amber-50/40" : "bg-white"
+                            }
+                          >
+                            <td className="px-3 py-2 tabular-nums text-slate-400">
+                              {row.rowNumber}
+                            </td>
+                            <td className="px-3 py-2 font-medium text-slate-900">
+                              {row.name || (
+                                <span className="text-rose-600">Missing</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 tabular-nums text-slate-600">
+                              {row.sort_order}
+                            </td>
+                            <td className="px-3 py-2">
+                              {row.error ? (
+                                <span className="font-semibold text-amber-700">
+                                  {row.error}
+                                </span>
+                              ) : (
+                                <span className="text-emerald-700">
+                                  {row.is_active ? "Active" : "Inactive"}
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-3 border-t border-slate-100 p-6">
+              <button
+                type="button"
+                disabled={importingCategories}
+                onClick={closeCategoryImportModal}
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  importingCategories || validCategoryRows.length === 0
+                }
+                onClick={() => void handleImportCategories()}
+                className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {importingCategories ? (
+                  <>
+                    <RefreshCw size={16} className="animate-spin" />
+                    Importing...
+                  </>
+                ) : (
+                  <>
+                    <Upload size={16} />
+                    Import{" "}
+                    {validCategoryRows.length > 0
+                      ? validCategoryRows.length
+                      : ""}{" "}
+                    Categories
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Delete Product Modal */}
       {productToDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
@@ -2001,4 +3024,3 @@ function DashboardSectionPage() {
 }
 
 export default DashboardSectionPage;
-

@@ -10,7 +10,6 @@ import {
   CreditCard,
   RefreshCw,
   AlertCircle,
-  Store,
   Truck,
   ChefHat,
   Receipt,
@@ -686,9 +685,7 @@ function OrderTracking() {
         {/* Top Brand Bar */}
         <header className="flex items-center justify-between px-1 pb-2">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm">
-              <Store className="h-4.5 w-4.5" />
-            </div>
+              <img src="/flat-logo.png" alt="" className="w-10"/>
             <div>
               <span className="block text-base font-bold leading-none tracking-tight text-slate-900">
                 MineYu

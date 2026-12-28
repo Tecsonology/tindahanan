@@ -89,9 +89,7 @@ function DashboardSidebar({ open, onClose }: DashboardSidebarProps) {
             onClick={onClose}
             className="group flex items-center gap-3"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-lg font-black text-white shadow-md shadow-orange-500/25 transition-transform duration-200 group-hover:scale-105">
-              M
-            </div>
+            <img src="/flat-logo.png" alt="" className="w-10" />
 
             <div className="leading-none">
               <span className="text-[20px] font-extrabold tracking-tight text-zinc-900">
