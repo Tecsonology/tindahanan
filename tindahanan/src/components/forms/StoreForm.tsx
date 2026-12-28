@@ -17,7 +17,7 @@ const deliveryOptions: DeliveryMethod[] = [
   "grab",
   "lalamove",
   "rider",
-  "both",
+  
 ];
 
 const paymentOptions: StorePayment["method"][] = [

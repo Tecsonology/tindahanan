@@ -95,7 +95,7 @@ export type DeliveryMethod =
   | "grab"
   | "lalamove"
   | "rider"
-  | "both";
+  | "delivery"
 
 export type OrderChannel = "messenger" | "whatsapp" | "sms" | "phone";
 

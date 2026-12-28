@@ -14,7 +14,7 @@ import {
 
 import { supabase } from "../../lib/supabase";
 import { useDashboardStore } from "../dashboard/DashboardStoreContext";
-
+import type { StorePayment } from "../../types";
 interface StoreFormData {
   name: string;
   slug: string;
@@ -37,7 +37,7 @@ interface StoreFormData {
   delivery_methods: string[];
   delivery_fee: number;
   delivery_note: string;
-  payment_methods: string[];
+  payment_methods: StorePayment["method"][];
 }
 
 const emptyForm: StoreFormData = {
@@ -68,6 +68,7 @@ const emptyForm: StoreFormData = {
 const deliveryOptions = [
   { value: "pickup", label: "Store Pickup" },
   { value: "delivery", label: "Delivery" },
+  { value: "rider", label: "Rider" },
   { value: "grab", label: "Grab" },
   { value: "lalamove", label: "Lalamove" },
 ];
@@ -76,8 +77,9 @@ const paymentOptions = [
   { value: "cash", label: "Cash" },
   { value: "gcash", label: "GCash" },
   { value: "maya", label: "Maya" },
-  { value: "bank_transfer", label: "Bank Transfer" },
-];
+  { value: "bank", label: "Bank Transfer" },
+  { value: "cod", label: "Cash on Delivery" },
+] as const;
 
 function MyStoreSection() {
   const { selectedStore, loading: storeLoading } = useDashboardStore();
@@ -181,22 +183,22 @@ function MyStoreSection() {
   };
 
   const toggleArrayValue = (
-    field: "delivery_methods" | "payment_methods",
-    value: string
-  ) => {
-    setForm((current) => {
-      const currentValues = current[field];
+  field: "delivery_methods" | "payment_methods",
+  value: string
+) => {
+  setForm((current) => {
+    const currentValues = current[field];
 
-      return {
-        ...current,
-        [field]: currentValues.includes(value)
-          ? currentValues.filter((item) => item !== value)
-          : [...currentValues, value],
-      };
-    });
+    return {
+      ...current,
+      [field]: currentValues.includes(value as never)
+        ? currentValues.filter((item) => item !== value)
+        : [...currentValues, value] as never,
+    };
+  });
 
-    setSuccess("");
-  };
+  setSuccess("");
+};
 
   const generateSlug = (value: string) =>
     value

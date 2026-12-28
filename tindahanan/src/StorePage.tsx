@@ -780,6 +780,7 @@ const handleRetryPayMongo = async () => {
       {/* FOREGROUND CONTENT */}
       <div className="relative z-10">
         {/* GLASS HEADER */}
+                {/* GLASS HEADER */}
         <header
           className={`sticky top-0 z-30 border-b backdrop-blur-2xl transition-colors duration-300 ${t.header}`}
         >
@@ -787,7 +788,7 @@ const handleRetryPayMongo = async () => {
             <button
               type="button"
               onClick={() => setHasEnteredMenu(false)}
-              className="flex min-w-0 items-center gap-3 text-left transition hover:opacity-85"
+              className="flex shrink-0 items-center gap-3 text-left transition hover:opacity-85"
             >
               {store.logo ? (
                 <img
@@ -804,17 +805,45 @@ const handleRetryPayMongo = async () => {
                 </div>
               )}
 
-              <div className="min-w-0">
+              <div className="min-w-0 max-w-[130px] sm:max-w-[190px]">
                 <h1
                   className={`truncate text-sm font-bold tracking-tight sm:text-base ${t.title}`}
                 >
                   {store.name}
                 </h1>
-                <p className={`truncate text-[11px] ${t.muted}`}>
+                <p className={`hidden truncate text-[11px] sm:block ${t.muted}`}>
                   {store.tagline || "Back to storefront"}
                 </p>
               </div>
             </button>
+
+            {/* DESKTOP / TABLET SEARCH BESIDE LOGO */}
+            <div className="relative hidden min-w-0 flex-1 max-w-sm md:block">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`Search ${store.name}...`}
+                aria-label={`Search ${store.name}`}
+                className={`w-full rounded-full border py-2 pl-9 pr-12 text-xs shadow-inner backdrop-blur-md outline-none transition focus:ring-4 ${t.input}`}
+              />
+
+              <span
+                className={`pointer-events-none absolute left-3 top-2 text-sm ${t.subtle}`}
+              >
+                ⌕
+              </span>
+
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className={`absolute right-3 top-2 text-[10px] font-semibold transition ${t.muted}`}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
 
             <div className="flex shrink-0 items-center gap-2">
               <span
@@ -867,6 +896,36 @@ const handleRetryPayMongo = async () => {
               >
                 {isInfoOpen ? "Close" : "Info"}
               </button>
+            </div>
+          </div>
+
+          {/* MOBILE SEARCH ROW (BELOW LOGO ROW, STILL INSIDE HEADER) */}
+          <div className={`border-t px-4 py-2 md:hidden ${t.subBar}`}>
+            <div className="relative mx-auto max-w-xl">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`Search ${store.name}...`}
+                aria-label={`Search ${store.name}`}
+                className={`w-full rounded-full border py-2 pl-9 pr-12 text-xs shadow-inner backdrop-blur-md outline-none transition focus:ring-4 ${t.input}`}
+              />
+
+              <span
+                className={`pointer-events-none absolute left-3 top-2 text-sm ${t.subtle}`}
+              >
+                ⌕
+              </span>
+
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className={`absolute right-3 top-2 text-[10px] font-semibold transition ${t.muted}`}
+                >
+                  Clear
+                </button>
+              )}
             </div>
           </div>
 
@@ -979,6 +1038,50 @@ const handleRetryPayMongo = async () => {
           )}
         </header>
 
+                {/* STORE COVER BANNER */}
+        {store.coverImage && (
+          <section className="mx-auto max-w-5xl px-4 pt-4 sm:px-6 sm:pt-5">
+            <div
+              className={`relative h-36 w-full overflow-hidden rounded-3xl border shadow-lg sm:h-48 md:h-56 ${t.cardMedia}`}
+            >
+              <img
+                src={store.coverImage}
+                alt={`${store.name} cover`}
+                className="h-full w-full object-cover object-center"
+              />
+              <div
+                className={`absolute inset-0 ${
+                  isDarkTheme
+                    ? "bg-gradient-to-t from-stone-950/85 via-stone-950/25 to-transparent"
+                    : "bg-gradient-to-t from-stone-950/70 via-stone-950/15 to-transparent"
+                }`}
+              />
+              <div className="absolute inset-x-4 bottom-3.5 flex items-end justify-between gap-3 sm:inset-x-6 sm:bottom-5">
+                <div className="min-w-0">
+                  <h2 className="truncate text-lg font-extrabold tracking-tight text-white drop-shadow sm:text-2xl">
+                    {store.name}
+                  </h2>
+                  {store.tagline && (
+                    <p className="truncate text-xs text-white/80 sm:text-sm">
+                      {store.tagline}
+                    </p>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsInfoOpen((prev) => !prev)}
+                  className="shrink-0 rounded-full border border-white/20 bg-black/45 px-3.5 py-1.5 text-[11px] font-semibold text-white backdrop-blur-md transition hover:bg-black/65"
+                >
+                  {isInfoOpen ? "Hide Info" : "Store Info"}
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
+
+
         {/* PROMOTIONS (SECONDARY COLOR: OFFER TAG & VOUCHER CHIP) */}
         {activePromos.length > 0 && (
           <section className="mx-auto max-w-4xl space-y-2.5 px-4 pt-5 sm:px-6">
@@ -1035,31 +1138,7 @@ const handleRetryPayMongo = async () => {
           className={`sticky top-[65px] z-20 border-y backdrop-blur-2xl transition-colors duration-300 sm:top-[69px] ${t.header}`}
         >
           <div className="mx-auto max-w-5xl space-y-3 px-4 py-3.5 sm:px-6">
-            <div className="relative mx-auto max-w-xl">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={`Search ${store.name}...`}
-                className={`w-full rounded-full border py-2.5 pl-10 pr-12 text-xs shadow-inner backdrop-blur-md outline-none transition focus:ring-4 ${t.input}`}
-              />
-
-              <span
-                className={`pointer-events-none absolute left-3.5 top-2.5 text-sm ${t.subtle}`}
-              >
-                ⌕
-              </span>
-
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className={`absolute right-3.5 top-2.5 text-[10px] font-semibold transition ${t.muted}`}
-                >
-                  Clear
-                </button>
-              )}
-            </div>
+           
 
             <div className="flex items-center justify-start gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:justify-center">
               <button
@@ -1126,149 +1205,150 @@ const handleRetryPayMongo = async () => {
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-5">
-              {filteredProducts.map((product) => {
-                const qty = getProductQuantity(product.id);
-                const isSoldOut =
-                  product.status === "soldout" || product.stock === 0;
-                const hasSizes = Boolean(product.size?.length);
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:gap-5">
+  {filteredProducts.map((product) => {
+    const qty = getProductQuantity(product.id);
+    const isSoldOut =
+      product.status === "soldout" || product.stock === 0;
+    const hasSizes = Boolean(product.size?.length);
 
-                return (
-                  <div
-                    key={product.id}
-                    onClick={() => openProductModal(product)}
-                    className={`group flex gap-3.5 rounded-2xl border p-3.5 shadow-lg backdrop-blur-xl transition duration-300 ${t.card} ${
-                      isSoldOut || isStoreClosed
-                        ? "opacity-55"
-                        : "cursor-pointer hover:-translate-y-0.5 hover:shadow-2xl active:scale-[0.99]"
-                    }`}
-                  >
-                    <div
-                      className={`relative h-28 w-28 shrink-0 overflow-hidden rounded-xl border sm:h-32 sm:w-32 ${t.cardMedia}`}
-                    >
-                      {product.image ? (
-                        <img
-                          src={product.image}
-                          alt={product.name}
-                          className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                        />
-                      ) : (
-                        <div
-                          className={`flex h-full w-full items-center justify-center text-2xl ${t.subtle}`}
-                        >
-                          🛍️
-                        </div>
-                      )}
-
-                      <div className="absolute left-1.5 top-1.5 flex flex-col gap-1">
-                        {/* SECONDARY COLOR: BEST SELLER MERCHANDISING TAG */}
-                        {product.isBestSeller && !isSoldOut && (
-                          <span
-                            style={{ backgroundColor: secondaryColor }}
-                            className="rounded px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow-sm"
-                          >
-                            BEST SELLER
-                          </span>
-                        )}
-
-                        {product.isPromo && !isSoldOut && (
-                          <span className="rounded bg-rose-500 px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow-sm">
-                            PROMO
-                          </span>
-                        )}
-                      </div>
-
-                      {isSoldOut && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-black/65 backdrop-blur-[2px]">
-                          <span className="rounded border border-white/15 bg-black/75 px-2 py-0.5 text-[11px] font-bold uppercase text-white">
-                            Sold Out
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex min-w-0 flex-1 flex-col justify-between">
-                      <div>
-                        <h3
-                          className={`line-clamp-1 text-sm font-bold tracking-tight sm:text-base ${t.title}`}
-                        >
-                          {product.name}
-                        </h3>
-
-                        {product.description && (
-                          <p
-                            className={`mt-1 line-clamp-2 text-[11px] leading-relaxed sm:text-xs ${t.muted}`}
-                          >
-                            {product.description}
-                          </p>
-                        )}
-
-                        {hasSizes && (
-                          <p className={`mt-1 text-[10px] font-medium ${t.subtle}`}>
-                            {product.size?.length} sizes available
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="mt-3 flex items-center justify-between gap-2">
-                        <div>
-                          {hasSizes ? (
-                            <span
-                              className={`text-base font-extrabold tracking-tight ${t.title}`}
-                            >
-                              ₱{Math.min(...product.size!.map((s) => s.price))}
-                              {" – "}₱
-                              {Math.max(...product.size!.map((s) => s.price))}
-                            </span>
-                          ) : (
-                            <div className="flex items-baseline gap-1.5">
-                              <span
-                                className={`text-base font-extrabold tracking-tight ${t.title}`}
-                              >
-                                ₱{product.price}
-                              </span>
-
-                              {product.originalPrice &&
-                                product.originalPrice > product.price && (
-                                  <span
-                                    className={`text-xs line-through ${t.subtle}`}
-                                  >
-                                    ₱{product.originalPrice}
-                                  </span>
-                                )}
-                            </div>
-                          )}
-
-                          {/* SECONDARY COLOR: CART QUANTITY INDICATOR */}
-                          {qty > 0 && (
-                            <p
-                              className="text-[10px] font-semibold"
-                              style={{ color: secondaryColor }}
-                            >
-                              {qty} in cart
-                            </p>
-                          )}
-                        </div>
-
-                        {!isSoldOut && !isStoreClosed && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openProductModal(product);
-                            }}
-                            style={{ backgroundColor: brandColor }}
-                            className="rounded-xl border border-white/15 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-md transition hover:brightness-110 active:scale-95"
-                          >
-                            {hasSizes ? "Choose" : "+ Add"}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+    return (
+      <div
+        key={product.id}
+        onClick={() => openProductModal(product)}
+        className={`group flex h-full flex-col overflow-hidden rounded-2xl border p-2.5 shadow-lg backdrop-blur-xl transition duration-300 sm:p-3.5 ${t.card} ${
+          isSoldOut || isStoreClosed
+            ? "opacity-55"
+            : "cursor-pointer hover:-translate-y-0.5 hover:shadow-2xl active:scale-[0.99]"
+        }`}
+      >
+        {/* Responsive Image */}
+        <div
+          className={`relative aspect-square w-full shrink-0 overflow-hidden rounded-xl border sm:aspect-[4/3] ${t.cardMedia}`}
+        >
+          {product.image ? (
+            <img
+              src={product.image}
+              alt={product.name}
+              className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+            />
+          ) : (
+            <div
+              className={`flex h-full w-full items-center justify-center text-2xl sm:text-3xl ${t.subtle}`}
+            >
+              🛍️
             </div>
+          )}
+
+          <div className="absolute left-1.5 top-1.5 flex flex-col gap-1">
+            {product.isBestSeller && !isSoldOut && (
+              <span
+                style={{ backgroundColor: secondaryColor }}
+                className="rounded px-1.5 py-0.5 text-[8px] font-extrabold text-white shadow-sm sm:text-[9px]"
+              >
+                BEST SELLER
+              </span>
+            )}
+
+            {product.isPromo && !isSoldOut && (
+              <span className="rounded bg-rose-500 px-1.5 py-0.5 text-[8px] font-extrabold text-white shadow-sm sm:text-[9px]">
+                PROMO
+              </span>
+            )}
+          </div>
+
+          {isSoldOut && (
+            <div className="absolute inset-0 flex items-center justify-center bg-black/65 backdrop-blur-[2px]">
+              <span className="rounded border border-white/15 bg-black/75 px-2 py-0.5 text-[10px] font-bold uppercase text-white sm:text-[11px]">
+                Sold Out
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Responsive Card Body */}
+        <div className="mt-2.5 flex min-w-0 flex-1 flex-col justify-between sm:mt-3">
+          <div>
+            <h3
+              className={`line-clamp-2 text-xs font-bold leading-snug tracking-tight sm:line-clamp-1 sm:text-sm md:text-base ${t.title}`}
+            >
+              {product.name}
+            </h3>
+
+            {product.description && (
+              <p
+                className={`mt-1 line-clamp-2 text-[10px] leading-relaxed sm:text-xs ${t.muted}`}
+              >
+                {product.description}
+              </p>
+            )}
+
+            {hasSizes && (
+              <p className={`mt-1 text-[9px] font-medium sm:text-[10px] ${t.subtle}`}>
+                {product.size?.length} sizes available
+              </p>
+            )}
+          </div>
+
+          <div className="mt-2.5 flex flex-col gap-2 sm:mt-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0">
+              {hasSizes ? (
+                <span
+                  className={`block truncate text-xs font-extrabold tracking-tight sm:text-sm md:text-base ${t.title}`}
+                >
+                  ₱{Math.min(...product.size!.map((s) => s.price))}
+                  {" – "}₱
+                  {Math.max(...product.size!.map((s) => s.price))}
+                </span>
+              ) : (
+                <div className="flex flex-wrap items-baseline gap-x-1.5">
+                  <span
+                    className={`text-sm font-extrabold tracking-tight sm:text-base ${t.title}`}
+                  >
+                    ₱{product.price}
+                  </span>
+
+                  {product.originalPrice &&
+                    product.originalPrice > product.price && (
+                      <span
+                        className={`text-[10px] line-through sm:text-xs ${t.subtle}`}
+                      >
+                        ₱{product.originalPrice}
+                      </span>
+                    )}
+                </div>
+              )}
+
+              {qty > 0 && (
+                <p
+                  className="text-[10px] font-semibold"
+                  style={{ color: secondaryColor }}
+                >
+                  {qty} in cart
+                </p>
+              )}
+            </div>
+
+            {!isSoldOut && !isStoreClosed && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openProductModal(product);
+                }}
+                style={{ backgroundColor: brandColor }}
+                className="w-full shrink-0 rounded-xl border border-white/15 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-md transition hover:brightness-110 active:scale-95 sm:w-auto sm:px-3.5 sm:py-2"
+              >
+                {hasSizes ? "Choose" : "+ Add"}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  })}
+</div>
+
           )}
         </main>
       </div>
@@ -2327,3 +2407,4 @@ const handleRetryPayMongo = async () => {
 }
 
 export default StorePage;
+  

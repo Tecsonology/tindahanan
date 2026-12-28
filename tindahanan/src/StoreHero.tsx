@@ -1,4 +1,5 @@
 import type { Store } from "./types";
+import { Verified } from "lucide-react";
 
 interface StoreHeroProps {
   store: Store;
@@ -176,12 +177,16 @@ function StoreHero({ store, onViewMenu }: StoreHeroProps) {
       </section>
 
       {/* Bottom Branding */}
+            {/* Bottom Branding */}
       <footer className="relative z-10 w-full px-5 pb-5 text-center sm:pb-7">
         <div className="mx-auto mb-3 h-px w-12 bg-white/15" />
-        <p className="text-[10px] font-medium uppercase tracking-[0.3em] text-white/40">
-          Powered by Mineyu
+        <p className="inline-flex items-center justify-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.3em] text-white/40">
+          <span>Powered and</span>
+          <Verified className="h-3.5 w-3.5 shrink-0 text-emerald-400/80" />
+          <span>Verified by Mineyu</span>
         </p>
       </footer>
+
     </main>
   );
 }

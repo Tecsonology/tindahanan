@@ -335,12 +335,26 @@ export const getStoreBySlug = async (
 
   // 6. MAP PAYMENTS
 
-  const payments: StorePayment[] =
-    Array.isArray(store.payments) && store.payments.length > 0
-      ? store.payments
-      : (store.payment_methods ?? []).map((method) => ({
-          method: method as StorePayment["method"],
-        }));
+ // 6. MAP PAYMENTS
+const savedPaymentDetails: StorePayment[] = Array.isArray(store.payments)
+  ? store.payments
+  : [];
+
+const enabledPaymentMethods: StorePayment["method"][] =
+  Array.isArray(store.payment_methods)
+    ? store.payment_methods.filter(
+        (method): method is StorePayment["method"] =>
+          ["gcash", "maya", "bank", "cod", "cash"].includes(method)
+      )
+    : savedPaymentDetails.map((payment) => payment.method);
+
+const payments: StorePayment[] = enabledPaymentMethods.map((method) => {
+  const existingPayment = savedPaymentDetails.find(
+    (payment) => payment.method === method
+  );
+
+  return existingPayment ?? { method };
+});
 
   // 7. RETURN STORE
 

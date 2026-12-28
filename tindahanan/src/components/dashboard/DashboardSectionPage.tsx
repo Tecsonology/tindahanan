@@ -1,4 +1,3 @@
-
 import { useLocation, Link } from "react-router";
 import { useEffect, useState } from "react";
 
@@ -22,6 +21,12 @@ import {
   ShieldCheck,
   Clock3,
   AlertCircle,
+  Check,
+  MapPin,
+  Phone,
+  Mail,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 
 import type { ElementType } from "react";
@@ -74,10 +79,6 @@ interface ProductWithDetails extends Product {
   sizes: ProductSize[];
 }
 
-// ============================================
-// ORDER TYPES
-// ============================================
-
 interface OrderRecord {
   id: string;
   store_id: string;
@@ -116,7 +117,12 @@ interface StorePaymentAccount {
   store_id: string;
   provider: string;
   account_id: string | null;
-  connection_status: "not_connected" | "pending" | "connected" | "disconnected" | "restricted";
+  connection_status:
+    | "not_connected"
+    | "pending"
+    | "connected"
+    | "disconnected"
+    | "restricted";
   gcash_enabled: boolean;
   connected_at: string | null;
   created_at: string;
@@ -147,7 +153,6 @@ const sections: Record<
       "Delivery and payment settings",
     ],
   },
-
   products: {
     title: "Products",
     description: "Manage the products available in your online store.",
@@ -159,7 +164,6 @@ const sections: Record<
       "Update product availability",
     ],
   },
-
   categories: {
     title: "Categories",
     description: "Organize your products into categories.",
@@ -171,10 +175,9 @@ const sections: Record<
       "Organize your catalog",
     ],
   },
-
   orders: {
     title: "Orders",
-    description: "Monitor and manage customer orders.",
+    description: "Monitor and manage customer orders in real time.",
     icon: ShoppingCart,
     features: [
       "View incoming orders",
@@ -183,7 +186,6 @@ const sections: Record<
       "Track transactions",
     ],
   },
-
   customers: {
     title: "Customers",
     description: "Manage your store's customer information.",
@@ -195,7 +197,6 @@ const sections: Record<
       "View customer details",
     ],
   },
-
   analytics: {
     title: "Analytics",
     description: "Understand your store's business performance.",
@@ -207,7 +208,6 @@ const sections: Record<
       "Order statistics",
     ],
   },
-
   payments: {
     title: "Payment Settings",
     description: "Connect and manage payment processing for this store.",
@@ -219,7 +219,6 @@ const sections: Record<
       "Manage your payment connection",
     ],
   },
-
   settings: {
     title: "Settings",
     description: "Configure your MineYu account and store.",
@@ -256,27 +255,23 @@ const formatDate = (date: string) =>
 const getStatusStyle = (status: string) => {
   switch (status) {
     case "pending":
-      return "bg-yellow-50 text-yellow-700";
+      return "bg-amber-50 text-amber-700 ring-amber-600/20";
     case "confirmed":
-      return "bg-blue-50 text-blue-700";
+      return "bg-sky-50 text-sky-700 ring-sky-600/20";
     case "preparing":
-      return "bg-orange-50 text-orange-700";
+      return "bg-orange-50 text-orange-700 ring-orange-600/20";
     case "ready":
-      return "bg-purple-50 text-purple-700";
+      return "bg-violet-50 text-violet-700 ring-violet-600/20";
     case "delivering":
-      return "bg-indigo-50 text-indigo-700";
+      return "bg-indigo-50 text-indigo-700 ring-indigo-600/20";
     case "completed":
-      return "bg-green-50 text-green-700";
+      return "bg-emerald-50 text-emerald-700 ring-emerald-600/20";
     case "cancelled":
-      return "bg-red-50 text-red-700";
+      return "bg-rose-50 text-rose-700 ring-rose-600/20";
     default:
-      return "bg-gray-100 text-gray-600";
+      return "bg-slate-100 text-slate-600 ring-slate-500/20";
   }
 };
-
-// ============================================
-// ORDER STATUS WORKFLOW
-// ============================================
 
 const orderStatusTransitions: Record<string, string[]> = {
   pending: ["confirmed", "cancelled"],
@@ -294,78 +289,50 @@ const orderStatusTransitions: Record<string, string[]> = {
 
 function DashboardSectionPage() {
   const location = useLocation();
-
   const sectionKey = location.pathname.split("/").pop() || "";
   const section = sections[sectionKey];
 
-  // ==========================================
-  // SELECTED STORE
-  // ==========================================
+  const { selectedStore, loading: storeLoading } = useDashboardStore();
 
-  const {
-    selectedStore,
-    loading: storeLoading,
-  } = useDashboardStore();
-
-  // ==========================================
-  // PRODUCT / CATEGORY STATES
-  // ==========================================
-
+  // Products & Categories
   const [products, setProducts] = useState<ProductWithDetails[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-
   const [productToDelete, setProductToDelete] =
     useState<ProductWithDetails | null>(null);
-
-  const [deletingProductId, setDeletingProductId] =
-    useState<string | null>(null);
-
+  const [deletingProductId, setDeletingProductId] = useState<string | null>(
+    null
+  );
   const [deleteError, setDeleteError] = useState("");
-
-  const [categoryToDelete, setCategoryToDelete] =
-    useState<Category | null>(null);
-
-  const [deletingCategoryId, setDeletingCategoryId] =
-    useState<string | null>(null);
-
+  const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(
+    null
+  );
+  const [deletingCategoryId, setDeletingCategoryId] = useState<string | null>(
+    null
+  );
   const [deleteCategoryError, setDeleteCategoryError] = useState("");
 
-  // ==========================================
-  // ORDER STATES
-  // ==========================================
-
+  // Orders
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [orderItems, setOrderItems] = useState<OrderItemRecord[]>([]);
-
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null);
   const [orderSearch, setOrderSearch] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] = useState("all");
   const [updatingOrder, setUpdatingOrder] = useState<string | null>(null);
 
-  // ==========================================
-  // REALTIME NOTIFICATION STATE
-  // ==========================================
+  // Realtime notification
+  const [newOrderNotification, setNewOrderNotification] = useState<
+    string | null
+  >(null);
 
-  const [newOrderNotification, setNewOrderNotification] =
-    useState<string | null>(null);
-
-  // ==========================================
-  // GENERAL STATES
-  // ==========================================
-
+  // General
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // ==========================================
-  // PAYMENT SETTINGS STATE
-  // ==========================================
-
+  // Payment Settings
   const [paymentAccount, setPaymentAccount] =
     useState<StorePaymentAccount | null>(null);
-  const [paymentAccountLoading, setPaymentAccountLoading] =
-    useState(false);
-  const [paymentAccountError, setPaymentAccountError] =
-    useState("");
+  const [paymentAccountLoading, setPaymentAccountLoading] = useState(false);
+  const [paymentAccountError, setPaymentAccountError] = useState("");
 
   // ==========================================
   // FETCH DATA FOR SELECTED STORE
@@ -388,7 +355,6 @@ function DashboardSectionPage() {
         return;
       }
 
-      // Analytics loads its own data.
       if (!["products", "categories", "orders"].includes(sectionKey)) {
         setLoading(false);
         setError("");
@@ -398,7 +364,6 @@ function DashboardSectionPage() {
       try {
         setLoading(true);
         setError("");
-
         setProducts([]);
         setCategories([]);
         setOrders([]);
@@ -406,15 +371,8 @@ function DashboardSectionPage() {
 
         const storeId = selectedStore.id;
 
-        // =====================================
-        // PRODUCTS
-        // =====================================
-
         if (sectionKey === "products") {
-          const {
-            data: productData,
-            error: productError,
-          } = await supabase
+          const { data: productData, error: productError } = await supabase
             .from("products")
             .select("*")
             .eq("store_id", storeId)
@@ -422,35 +380,26 @@ function DashboardSectionPage() {
 
           if (productError) throw productError;
 
-          const productIds = (productData || []).map(
-            (product) => product.id
-          );
+          const productIds = (productData || []).map((p) => p.id);
 
-          const [
-            { data: categoryData, error: categoryError },
-            sizeResult,
-          ] = await Promise.all([
-            supabase
-              .from("categories")
-              .select("*")
-              .eq("store_id", storeId)
-              .order("sort_order", { ascending: true }),
-
-            productIds.length > 0
-              ? supabase
-                  .from("product_sizes")
-                  .select("*")
-                  .in("product_id", productIds)
-                  .order("sort_order", { ascending: true })
-              : Promise.resolve({
-                  data: [] as ProductSize[],
-                  error: null,
-                }),
-          ]);
+          const [{ data: categoryData, error: categoryError }, sizeResult] =
+            await Promise.all([
+              supabase
+                .from("categories")
+                .select("*")
+                .eq("store_id", storeId)
+                .order("sort_order", { ascending: true }),
+              productIds.length > 0
+                ? supabase
+                    .from("product_sizes")
+                    .select("*")
+                    .in("product_id", productIds)
+                    .order("sort_order", { ascending: true })
+                : Promise.resolve({ data: [] as ProductSize[], error: null }),
+            ]);
 
           if (categoryError) throw categoryError;
           if (sizeResult.error) throw sizeResult.error;
-
           if (cancelled) return;
 
           const categoryList = (categoryData || []) as Category[];
@@ -458,26 +407,16 @@ function DashboardSectionPage() {
 
           const formattedProducts: ProductWithDetails[] = (
             (productData || []) as Product[]
-          ).map((product) => {
-            const category = categoryList.find(
-              (item) => item.id === product.category_id
-            );
-
-            return {
-              ...product,
-              categoryName: category?.name || "Uncategorized",
-              sizes: sizeList.filter(
-                (size) => size.product_id === product.id
-              ),
-            };
-          });
+          ).map((product) => ({
+            ...product,
+            categoryName:
+              categoryList.find((c) => c.id === product.category_id)?.name ||
+              "Uncategorized",
+            sizes: sizeList.filter((s) => s.product_id === product.id),
+          }));
 
           setProducts(formattedProducts);
         }
-
-        // =====================================
-        // CATEGORIES
-        // =====================================
 
         if (sectionKey === "categories") {
           const { data, error: categoryError } = await supabase
@@ -487,21 +426,13 @@ function DashboardSectionPage() {
             .order("sort_order", { ascending: true });
 
           if (categoryError) throw categoryError;
-
           if (cancelled) return;
 
           setCategories((data || []) as Category[]);
         }
 
-        // =====================================
-        // ORDERS
-        // =====================================
-
         if (sectionKey === "orders") {
-          const {
-            data: orderData,
-            error: orderError,
-          } = await supabase
+          const { data: orderData, error: orderError } = await supabase
             .from("orders")
             .select("*")
             .eq("store_id", storeId)
@@ -509,9 +440,7 @@ function DashboardSectionPage() {
 
           if (orderError) throw orderError;
 
-          const orderList: OrderRecord[] = (
-            orderData || []
-          ).map((order) => ({
+          const orderList: OrderRecord[] = (orderData || []).map((order) => ({
             ...order,
             subtotal: Number(order.subtotal),
             delivery_fee: Number(order.delivery_fee),
@@ -519,15 +448,11 @@ function DashboardSectionPage() {
             is_read: Boolean(order.is_read),
           })) as OrderRecord[];
 
-          const orderIds = orderList.map((order) => order.id);
-
+          const orderIds = orderList.map((o) => o.id);
           let itemList: OrderItemRecord[] = [];
 
           if (orderIds.length > 0) {
-            const {
-              data: itemData,
-              error: itemError,
-            } = await supabase
+            const { data: itemData, error: itemError } = await supabase
               .from("order_items")
               .select("*")
               .in("order_id", orderIds)
@@ -546,16 +471,10 @@ function DashboardSectionPage() {
           if (cancelled) return;
 
           setOrders((currentOrders) => {
-            const merged = new Map(
-              currentOrders.map((order) => [order.id, order])
-            );
-
+            const merged = new Map(currentOrders.map((o) => [o.id, o]));
             orderList.forEach((order) => {
-              if (!merged.has(order.id)) {
-                merged.set(order.id, order);
-              }
+              if (!merged.has(order.id)) merged.set(order.id, order);
             });
-
             return Array.from(merged.values()).sort(
               (a, b) =>
                 new Date(b.created_at).getTime() -
@@ -564,45 +483,33 @@ function DashboardSectionPage() {
           });
 
           setOrderItems((currentItems) => {
-            const merged = new Map(
-              currentItems.map((item) => [item.id, item])
-            );
-
+            const merged = new Map(currentItems.map((i) => [i.id, i]));
             itemList.forEach((item) => {
-              if (!merged.has(item.id)) {
-                merged.set(item.id, item);
-              }
+              if (!merged.has(item.id)) merged.set(item.id, item);
             });
-
             return Array.from(merged.values());
           });
         }
       } catch (err) {
         console.error("Failed to fetch section data:", err);
-
         if (!cancelled) {
           setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load store data."
+            err instanceof Error ? err.message : "Unable to load store data."
           );
         }
       } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        if (!cancelled) setLoading(false);
       }
     };
 
     void fetchSectionData();
-
     return () => {
       cancelled = true;
     };
   }, [sectionKey, selectedStore?.id, storeLoading]);
 
   // ==========================================
-  // FETCH PAYMENT CONNECTION FOR SELECTED STORE
+  // FETCH PAYMENT CONNECTION
   // ==========================================
 
   useEffect(() => {
@@ -620,13 +527,13 @@ function DashboardSectionPage() {
       setPaymentAccountError("");
 
       const { data, error: fetchError } = await supabase
-  .from("store_payment_accounts")
-  .select(
-    "id, store_id, provider, account_id, connection_status, gcash_enabled, connected_at, created_at, updated_at"
-  )
-  .eq("store_id", selectedStore.id)
-  .eq("provider", "paymongo")
-  .maybeSingle();
+        .from("store_payment_accounts")
+        .select(
+          "id, store_id, provider, account_id, connection_status, gcash_enabled, connected_at, created_at, updated_at"
+        )
+        .eq("store_id", selectedStore.id)
+        .eq("provider", "paymongo")
+        .maybeSingle();
 
       if (cancelled) return;
 
@@ -642,7 +549,6 @@ function DashboardSectionPage() {
     };
 
     void fetchPaymentAccount();
-
     return () => {
       cancelled = true;
     };
@@ -653,13 +559,7 @@ function DashboardSectionPage() {
   // ==========================================
 
   useEffect(() => {
-    if (
-      storeLoading ||
-      !selectedStore ||
-      sectionKey !== "orders"
-    ) {
-      return;
-    }
+    if (storeLoading || !selectedStore || sectionKey !== "orders") return;
 
     const storeId = selectedStore.id;
 
@@ -703,21 +603,14 @@ function DashboardSectionPage() {
             status: String(rawOrder.status ?? "pending"),
             payment_status: String(rawOrder.payment_status ?? "unpaid"),
             is_read: false,
-            created_at: String(
-              rawOrder.created_at ?? new Date().toISOString()
-            ),
-            updated_at: String(
-              rawOrder.updated_at ?? new Date().toISOString()
-            ),
+            created_at: String(rawOrder.created_at ?? new Date().toISOString()),
+            updated_at: String(rawOrder.updated_at ?? new Date().toISOString()),
           };
 
           setOrders((currentOrders) => {
-            const alreadyExists = currentOrders.some(
-              (order) => order.id === formattedOrder.id
-            );
-
-            if (alreadyExists) return currentOrders;
-
+            if (currentOrders.some((o) => o.id === formattedOrder.id)) {
+              return currentOrders;
+            }
             return [formattedOrder, ...currentOrders].sort(
               (a, b) =>
                 new Date(b.created_at).getTime() -
@@ -730,26 +623,18 @@ function DashboardSectionPage() {
           );
 
           void (async () => {
-            const {
-              data,
-              error: itemError,
-            } = await supabase
+            const { data, error: itemError } = await supabase
               .from("order_items")
               .select("*")
               .eq("order_id", formattedOrder.id)
               .order("created_at", { ascending: true });
 
             if (itemError) {
-              console.error(
-                "Failed to fetch new order items:",
-                itemError
-              );
+              console.error("Failed to fetch new order items:", itemError);
               return;
             }
 
-            const newItems: OrderItemRecord[] = (
-              data || []
-            ).map((item) => ({
+            const newItems: OrderItemRecord[] = (data || []).map((item) => ({
               ...item,
               quantity: Number(item.quantity),
               unit_price: Number(item.unit_price),
@@ -757,30 +642,16 @@ function DashboardSectionPage() {
             })) as OrderItemRecord[];
 
             setOrderItems((currentItems) => {
-              const existingIds = new Set(
-                currentItems.map((item) => item.id)
-              );
-
-              const uniqueNewItems = newItems.filter(
-                (item) => !existingIds.has(item.id)
-              );
-
-              return [...currentItems, ...uniqueNewItems];
+              const existingIds = new Set(currentItems.map((i) => i.id));
+              return [
+                ...currentItems,
+                ...newItems.filter((i) => !existingIds.has(i.id)),
+              ];
             });
           })();
         }
       )
-      .subscribe((status) => {
-        console.log("Orders realtime status:", status);
-
-        if (status === "CHANNEL_ERROR") {
-          console.error("Supabase Realtime subscription failed.");
-        }
-
-        if (status === "TIMED_OUT") {
-          console.error("Supabase Realtime subscription timed out.");
-        }
-      });
+      .subscribe();
 
     return () => {
       void supabase.removeChannel(channel);
@@ -788,12 +659,11 @@ function DashboardSectionPage() {
   }, [selectedStore?.id, sectionKey, storeLoading]);
 
   // ==========================================
-  // ORDER FILTERING
+  // ORDER ACTIONS
   // ==========================================
 
   const filteredOrders = orders.filter((order) => {
     const search = orderSearch.trim().toLowerCase();
-
     const matchesSearch =
       !search ||
       String(order.order_number).includes(search) ||
@@ -801,15 +671,10 @@ function DashboardSectionPage() {
       (order.customer_phone || "").toLowerCase().includes(search);
 
     const matchesStatus =
-      orderStatusFilter === "all" ||
-      order.status === orderStatusFilter;
+      orderStatusFilter === "all" || order.status === orderStatusFilter;
 
     return matchesSearch && matchesStatus;
   });
-
-  // ==========================================
-  // UPDATE ORDER
-  // ==========================================
 
   const updateOrderField = async (
     orderId: string,
@@ -817,40 +682,28 @@ function DashboardSectionPage() {
     value: string
   ) => {
     if (!selectedStore) return;
-
-    const currentOrder = orders.find(
-      (order) => order.id === orderId
-    );
-
+    const currentOrder = orders.find((o) => o.id === orderId);
     if (!currentOrder) return;
 
     if (field === "status") {
-      const allowedStatuses =
-        orderStatusTransitions[currentOrder.status] || [];
-
-      if (!allowedStatuses.includes(value)) {
+      const allowed = orderStatusTransitions[currentOrder.status] || [];
+      if (!allowed.includes(value)) {
         setError(
           `Cannot change order status from ${currentOrder.status} to ${value}.`
         );
         return;
       }
-
       if (
         value === "completed" &&
         currentOrder.delivery_method?.toLowerCase() !== "pickup" &&
         currentOrder.status !== "delivering"
       ) {
-        setError(
-          "Delivery orders must be marked as delivering first."
-        );
+        setError("Delivery orders must be marked as delivering first.");
         return;
       }
     }
 
-    if (
-      field === "payment_status" &&
-      !["unpaid", "paid"].includes(value)
-    ) {
+    if (field === "payment_status" && !["unpaid", "paid"].includes(value)) {
       setError("Invalid payment status.");
       return;
     }
@@ -867,44 +720,25 @@ function DashboardSectionPage() {
 
       if (updateError) throw updateError;
 
-      setOrders((currentOrders) =>
-        currentOrders.map((order) =>
-          order.id === orderId
-            ? { ...order, [field]: value }
-            : order
-        )
+      setOrders((current) =>
+        current.map((o) => (o.id === orderId ? { ...o, [field]: value } : o))
       );
     } catch (err) {
       console.error("Failed to update order:", err);
-
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to update order."
-      );
+      setError(err instanceof Error ? err.message : "Unable to update order.");
     } finally {
       setUpdatingOrder(null);
     }
   };
 
-  // ==========================================
-  // MARK ORDER AS READ
-  // ==========================================
-
   const markOrderAsRead = async (orderId: string) => {
     if (!selectedStore) return;
-
-    const order = orders.find(
-      (item) => item.id === orderId
-    );
-
+    const order = orders.find((item) => item.id === orderId);
     if (!order || order.is_read) return;
 
-    setOrders((currentOrders) =>
-      currentOrders.map((item) =>
-        item.id === orderId
-          ? { ...item, is_read: true }
-          : item
+    setOrders((current) =>
+      current.map((item) =>
+        item.id === orderId ? { ...item, is_read: true } : item
       )
     );
 
@@ -918,30 +752,16 @@ function DashboardSectionPage() {
       if (updateError) throw updateError;
     } catch (err) {
       console.error("Failed to mark order as read:", err);
-
-      setOrders((currentOrders) =>
-        currentOrders.map((item) =>
-          item.id === orderId
-            ? { ...item, is_read: false }
-            : item
+      setOrders((current) =>
+        current.map((item) =>
+          item.id === orderId ? { ...item, is_read: false } : item
         )
-      );
-
-      setError(
-        err instanceof Error
-          ? `Unable to mark order as read: ${err.message}`
-          : "Unable to mark order as read."
       );
     }
   };
 
-  // ==========================================
-  // DELETE PRODUCT
-  // ==========================================
-
   const handleDeleteProduct = async () => {
     if (!selectedStore || !productToDelete) return;
-
     const product = productToDelete;
 
     try {
@@ -956,38 +776,26 @@ function DashboardSectionPage() {
         .select("id");
 
       if (deleteProductError) throw deleteProductError;
-
       if (!data || data.length === 0) {
         throw new Error(
-          "Product was not deleted. Check your permissions or whether the product still exists."
+          "Product was not deleted. Check your permissions or whether it still exists."
         );
       }
 
-      setProducts((current) =>
-        current.filter((item) => item.id !== product.id)
-      );
-
+      setProducts((current) => current.filter((item) => item.id !== product.id));
       setProductToDelete(null);
     } catch (err) {
       console.error("Failed to delete product:", err);
-
       setDeleteError(
-        err instanceof Error
-          ? err.message
-          : "Unable to delete product."
+        err instanceof Error ? err.message : "Unable to delete product."
       );
     } finally {
       setDeletingProductId(null);
     }
   };
 
-  // ==========================================
-  // DELETE CATEGORY
-  // ==========================================
-
   const handleDeleteCategory = async () => {
     if (!selectedStore || !categoryToDelete) return;
-
     const category = categoryToDelete;
 
     try {
@@ -1001,84 +809,73 @@ function DashboardSectionPage() {
         .eq("category_id", category.id);
 
       if (countError) throw countError;
-
       if ((count ?? 0) > 0) {
         throw new Error(
-          `This category has ${count} product(s) assigned to it. Move or remove those products from this category before deleting it.`
+          `This category has ${count} product(s) assigned to it. Move or remove those products before deleting.`
         );
       }
 
-      const { data, error: deleteError } = await supabase
+      const { data, error: deleteErr } = await supabase
         .from("categories")
         .delete()
         .eq("id", category.id)
         .eq("store_id", selectedStore.id)
         .select("id");
 
-      if (deleteError) throw deleteError;
-
+      if (deleteErr) throw deleteErr;
       if (!data || data.length === 0) {
         throw new Error(
-          "Category was not deleted. Check your permissions or whether the category still exists."
+          "Category was not deleted. Check your permissions or whether it still exists."
         );
       }
 
       setCategories((current) =>
         current.filter((item) => item.id !== category.id)
       );
-
       setCategoryToDelete(null);
     } catch (err) {
       console.error("Failed to delete category:", err);
-
       setDeleteCategoryError(
-        err instanceof Error
-          ? err.message
-          : "Unable to delete category."
+        err instanceof Error ? err.message : "Unable to delete category."
       );
     } finally {
       setDeletingCategoryId(null);
     }
   };
 
-  // ==========================================
-  // INVALID SECTION
-  // ==========================================
-
   if (!section) {
-    return <div>Section not found.</div>;
+    return (
+      <div className="rounded-3xl border border-slate-200/80 bg-white p-10 text-center">
+        <p className="text-sm font-medium text-slate-600">Section not found.</p>
+      </div>
+    );
   }
 
   const Icon = section.icon;
 
   // ==========================================
-  // LOADING STATE
+  // SUB-VIEWS
   // ==========================================
 
   const renderLoading = () => (
     <div className="flex flex-col items-center justify-center py-20">
-      <RefreshCw
-        size={28}
-        className="text-orange-500 animate-spin mb-3"
-      />
-
-      <p className="text-sm text-gray-500">
+      <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-50 text-orange-500">
+        <RefreshCw size={20} className="animate-spin" />
+      </div>
+      <p className="text-sm font-medium text-slate-500">
         Loading {section.title.toLowerCase()}...
       </p>
     </div>
   );
 
-  // ==========================================
-  // ERROR STATE
-  // ==========================================
-
   const renderError = () => (
-    <div className="text-center py-16">
-      <p className="text-sm text-red-500 mb-4">{error}</p>
-
+    <div className="rounded-2xl border border-rose-200/80 bg-rose-50/60 px-6 py-12 text-center">
+      <AlertCircle className="mx-auto mb-3 h-7 w-7 text-rose-500" />
+      <p className="text-sm font-medium text-rose-700">{error}</p>
       <button
+        type="button"
         onClick={() => window.location.reload()}
-        className="inline-flex items-center gap-2 px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-sm font-medium"
+        className="mt-4 inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
       >
         <RefreshCw size={15} />
         Reload
@@ -1086,26 +883,20 @@ function DashboardSectionPage() {
     </div>
   );
 
-  // ==========================================
-  // PRODUCTS
-  // ==========================================
-
   const renderProducts = () => {
     if (loading || storeLoading) return renderLoading();
     if (error) return renderError();
 
     if (products.length === 0) {
       return (
-        <div className="text-center py-16">
-          <div className="w-14 h-14 rounded-2xl bg-orange-50 text-orange-500 flex items-center justify-center mx-auto mb-4">
+        <div className="py-16 text-center">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-50 text-orange-500 ring-1 ring-inset ring-orange-500/15">
             <Package size={26} />
           </div>
-
-          <h3 className="font-semibold text-gray-800">
+          <h3 className="text-base font-semibold text-slate-900">
             No products yet
           </h3>
-
-          <p className="text-sm text-gray-400 mt-2">
+          <p className="mt-1.5 text-sm text-slate-500">
             Start adding products to {selectedStore?.name}.
           </p>
         </div>
@@ -1113,126 +904,122 @@ function DashboardSectionPage() {
     }
 
     return (
-      <>
-        <div className="flex items-center justify-between mb-5">
-          <p className="text-sm text-gray-500">
-            {products.length}{" "}
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500">
+          <p>
+            Showing{" "}
+            <span className="font-semibold tabular-nums text-slate-900">
+              {products.length}
+            </span>{" "}
             {products.length === 1 ? "product" : "products"} in{" "}
-            <span className="font-semibold text-gray-700">
+            <span className="font-semibold text-slate-800">
               {selectedStore?.name}
             </span>
           </p>
-
-          <span className="text-xs text-gray-400">
-            Selected store
-          </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {products.map((product) => {
             const image = getProductImage(product);
-
             const startingPrice =
               product.sizes.length > 0
-                ? Math.min(
-                    ...product.sizes.map((size) =>
-                      Number(size.price)
-                    )
-                  )
+                ? Math.min(...product.sizes.map((s) => Number(s.price)))
                 : Number(product.price);
 
             return (
-              <div
+              <article
                 key={product.id}
-                className="bg-white border border-gray-100 rounded-2xl overflow-hidden hover:shadow-md transition-shadow"
+                className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white transition hover:border-slate-300 hover:shadow-md"
               >
-                <div className="relative h-48 bg-gray-50">
+                <div className="relative h-48 bg-slate-100">
                   {image ? (
                     <img
                       src={image}
                       alt={product.name}
-                      className="w-full h-full object-cover"
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
                     />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-gray-300">
-                      <Package size={42} />
+                    <div className="flex h-full w-full items-center justify-center text-slate-300">
+                      <Package size={40} />
                     </div>
                   )}
 
-                  <span
-                    className={`absolute top-3 right-3 px-3 py-1 rounded-full text-xs font-semibold ${
-                      product.status === "available"
-                        ? "bg-green-100 text-green-700"
-                        : product.status === "soldout"
-                          ? "bg-red-100 text-red-700"
-                          : "bg-gray-100 text-gray-600"
-                    }`}
-                  >
-                    {product.status === "soldout"
-                      ? "Sold out"
-                      : product.status === "available"
-                        ? "Available"
-                        : product.status}
-                  </span>
+                  <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
+                    {product.is_featured ? (
+                      <span className="rounded-full bg-orange-500 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs">
+                        Featured
+                      </span>
+                    ) : (
+                      <span />
+                    )}
 
-                  {product.is_featured && (
-                    <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-orange-100 text-orange-700 text-xs font-semibold">
-                      Featured
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-xs ${
+                        product.status === "available"
+                          ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20"
+                          : product.status === "soldout"
+                            ? "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20"
+                            : "bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-500/20"
+                      }`}
+                    >
+                      {product.status === "soldout"
+                        ? "Sold out"
+                        : product.status === "available"
+                          ? "Available"
+                          : product.status}
                     </span>
-                  )}
+                  </div>
                 </div>
 
-                <div className="p-5">
-                  <p className="text-xs font-medium text-orange-500 mb-2">
+                <div className="flex flex-1 flex-col p-5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-orange-600">
                     {product.categoryName}
-                  </p>
+                  </span>
 
-                  <h3 className="font-bold text-gray-900 text-base">
+                  <h3 className="mt-1 text-base font-bold text-slate-900">
                     {product.name}
                   </h3>
 
-                  <p className="text-sm text-gray-400 mt-2 line-clamp-2 min-h-10">
+                  <p className="mt-1.5 line-clamp-2 min-h-10 text-xs leading-relaxed text-slate-500">
                     {product.description || "No description available."}
                   </p>
 
-                  <p className="text-lg font-bold text-gray-900 mt-4">
+                  <p className="mt-4 text-lg font-bold tracking-tight tabular-nums text-slate-900">
                     {product.sizes.length > 0
                       ? `From ${formatPrice(startingPrice)}`
                       : formatPrice(Number(product.price))}
                   </p>
 
                   {product.sizes.length > 0 && (
-                    <div className="mt-4 pt-4 border-t border-gray-100">
-                      <p className="text-xs text-gray-400 font-medium mb-2">
-                        AVAILABLE SIZES
+                    <div className="mt-4 border-t border-slate-100 pt-3.5">
+                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Sizes
                       </p>
-
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap gap-1.5">
                         {product.sizes.map((size) => (
                           <span
                             key={size.id}
-                            className={`px-2.5 py-1 rounded-lg text-xs ${
+                            className={`rounded-lg px-2 py-1 text-[11px] font-medium tabular-nums ${
                               size.is_available
-                                ? "bg-gray-100 text-gray-600"
-                                : "bg-red-50 text-red-400 line-through"
+                                ? "bg-slate-100 text-slate-700"
+                                : "bg-rose-50 text-rose-400 line-through"
                             }`}
                           >
-                            {size.size_name} ·{" "}
-                            {formatPrice(Number(size.price))}
+                            {size.size_name} · {formatPrice(Number(size.price))}
                           </span>
                         ))}
                       </div>
                     </div>
                   )}
 
-                  <div className="mt-5 pt-4 border-t border-gray-100 grid grid-cols-2 gap-2">
+                  <div className="mt-auto grid grid-cols-2 gap-2 border-t border-slate-100 pt-4">
                     <Link
                       to={`/dashboard/products/${product.id}/edit?storeId=${encodeURIComponent(
                         selectedStore!.id
                       )}`}
-                      className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-orange-200 text-orange-600 hover:bg-orange-50 text-sm font-semibold transition-colors"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/50 hover:text-orange-600"
                     >
-                      <Pencil size={15} />
+                      <Pencil size={14} />
                       Edit
                     </Link>
 
@@ -1242,24 +1029,20 @@ function DashboardSectionPage() {
                         setDeleteError("");
                         setProductToDelete(product);
                       }}
-                      className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-sm font-semibold transition-colors"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
                     >
-                      <Trash2 size={15} />
+                      <Trash2 size={14} />
                       Delete
                     </button>
                   </div>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
-      </>
+      </div>
     );
   };
-
-  // ==========================================
-  // CATEGORIES
-  // ==========================================
 
   const renderCategories = () => {
     if (loading || storeLoading) return renderLoading();
@@ -1267,16 +1050,14 @@ function DashboardSectionPage() {
 
     if (categories.length === 0) {
       return (
-        <div className="text-center py-16">
-          <div className="w-14 h-14 rounded-2xl bg-orange-50 text-orange-500 flex items-center justify-center mx-auto mb-4">
+        <div className="py-16 text-center">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-50 text-orange-500 ring-1 ring-inset ring-orange-500/15">
             <Tags size={26} />
           </div>
-
-          <h3 className="font-semibold text-gray-800">
+          <h3 className="text-base font-semibold text-slate-900">
             No categories yet
           </h3>
-
-          <p className="text-sm text-gray-400 mt-2">
+          <p className="mt-1.5 text-sm text-slate-500">
             Create categories for {selectedStore?.name}.
           </p>
         </div>
@@ -1284,66 +1065,68 @@ function DashboardSectionPage() {
     }
 
     return (
-      <>
-        <p className="text-sm text-gray-500 mb-5">
-          {categories.length} categories in{" "}
-          <span className="font-semibold text-gray-700">
+      <div className="space-y-5">
+        <p className="text-sm text-slate-500">
+          <span className="font-semibold tabular-nums text-slate-900">
+            {categories.length}
+          </span>{" "}
+          categories in{" "}
+          <span className="font-semibold text-slate-800">
             {selectedStore?.name}
           </span>
         </p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {categories.map((category) => (
             <div
               key={category.id}
-              className="bg-white border border-gray-100 rounded-xl p-4 hover:shadow-md transition-shadow"
+              className="flex flex-col rounded-2xl border border-slate-200/80 bg-white p-4 transition hover:border-slate-300 hover:shadow-xs"
             >
-              <div className="flex items-center gap-4">
+              <div className="flex items-center gap-3.5">
                 {category.image_url ? (
                   <img
                     src={category.image_url}
                     alt={category.name}
-                    className="w-14 h-14 rounded-xl object-cover shrink-0"
+                    className="h-14 w-14 shrink-0 rounded-xl object-cover ring-1 ring-slate-200/80"
                   />
                 ) : (
-                  <div className="w-14 h-14 rounded-xl bg-orange-50 text-orange-500 flex items-center justify-center shrink-0">
-                    <Tags size={23} />
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-500">
+                    <Tags size={22} />
                   </div>
                 )}
 
                 <div className="min-w-0 flex-1">
-                  <h3 className="font-semibold text-gray-800 truncate">
-                    {category.name}
-                  </h3>
-
-                  <p className="text-xs text-gray-400 mt-1">
-                    {category.is_active ? (
-                      <span className="text-green-600 font-medium">
-                        Active
-                      </span>
-                    ) : (
-                      <span className="text-gray-400">
-                        Inactive
-                      </span>
-                    )}
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="truncate text-sm font-bold text-slate-900">
+                      {category.name}
+                    </h3>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        category.is_active
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-slate-100 text-slate-500"
+                      }`}
+                    >
+                      {category.is_active ? "Active" : "Inactive"}
+                    </span>
+                  </div>
 
                   {category.description && (
-                    <p className="text-xs text-gray-400 mt-1 line-clamp-1">
+                    <p className="mt-1 line-clamp-1 text-xs text-slate-500">
                       {category.description}
                     </p>
                   )}
                 </div>
               </div>
 
-              <div className="mt-4 pt-3 border-t border-gray-100 grid grid-cols-2 gap-2">
+              <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
                 <Link
                   to={`/dashboard/categories/${category.id}/edit?storeId=${encodeURIComponent(
                     selectedStore!.id
                   )}`}
-                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-orange-200 text-orange-600 hover:bg-orange-50 text-sm font-semibold transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/50 hover:text-orange-600"
                 >
-                  <Pencil size={15} />
+                  <Pencil size={14} />
                   Edit
                 </Link>
 
@@ -1353,91 +1136,78 @@ function DashboardSectionPage() {
                     setDeleteCategoryError("");
                     setCategoryToDelete(category);
                   }}
-                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-sm font-semibold transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
                 >
-                  <Trash2 size={15} />
+                  <Trash2 size={14} />
                   Delete
                 </button>
               </div>
             </div>
           ))}
         </div>
-      </>
+      </div>
     );
   };
-
-  // ==========================================
-  // ORDERS
-  // ==========================================
 
   const renderOrders = () => {
     if (loading || storeLoading) return renderLoading();
     if (error) return renderError();
 
-    const pendingCount = orders.filter(
-      (order) => order.status === "pending"
-    ).length;
-
-    const unreadCount = orders.filter(
-      (order) => !order.is_read
-    ).length;
-
+    const pendingCount = orders.filter((o) => o.status === "pending").length;
+    const unreadCount = orders.filter((o) => !o.is_read).length;
     const totalRevenue = orders
-      .filter((order) => order.payment_status === "paid")
-      .reduce((total, order) => total + order.total, 0);
+      .filter((o) => o.payment_status === "paid")
+      .reduce((sum, o) => sum + o.total, 0);
 
     return (
       <div className="space-y-6">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-orange-50 rounded-2xl p-5">
-            <p className="text-sm text-orange-600">Total Orders</p>
-            <p className="text-2xl font-bold text-gray-900 mt-2">
+        {/* KPI Row */}
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-4">
+            <p className="text-xs font-medium text-slate-500">Total Orders</p>
+            <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
               {orders.length}
             </p>
           </div>
 
-          <div className="bg-yellow-50 rounded-2xl p-5">
-            <p className="text-sm text-yellow-700">Pending Orders</p>
-            <p className="text-2xl font-bold text-gray-900 mt-2">
+          <div className="rounded-2xl border border-amber-200/70 bg-amber-50/60 p-4">
+            <p className="text-xs font-medium text-amber-800">Pending</p>
+            <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
               {pendingCount}
             </p>
           </div>
 
-          <div className="bg-blue-50 rounded-2xl p-5">
-            <p className="text-sm text-blue-700">Unread Orders</p>
-            <p className="text-2xl font-bold text-gray-900 mt-2">
+          <div className="rounded-2xl border border-sky-200/70 bg-sky-50/60 p-4">
+            <p className="text-xs font-medium text-sky-800">Unread</p>
+            <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
               {unreadCount}
-            </p>
-            <p className="text-xs text-blue-600 mt-1">
-              Orders not yet reviewed
             </p>
           </div>
 
-          <div className="bg-green-50 rounded-2xl p-5">
-            <p className="text-sm text-green-700">Paid Revenue</p>
-            <p className="text-2xl font-bold text-gray-900 mt-2">
+          <div className="rounded-2xl border border-emerald-200/70 bg-emerald-50/60 p-4">
+            <p className="text-xs font-medium text-emerald-800">Paid Revenue</p>
+            <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
               {formatPrice(totalRevenue)}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3">
+        {/* Filters */}
+        <div className="flex flex-col gap-3 sm:flex-row">
           <input
             type="text"
             value={orderSearch}
-            onChange={(event) => setOrderSearch(event.target.value)}
-            placeholder="Search order number, customer, or phone..."
-            className="flex-1 min-w-0 px-4 py-3 border border-gray-200 rounded-xl outline-none focus:border-orange-400 text-sm"
+            onChange={(e) => setOrderSearch(e.target.value)}
+            placeholder="Search order #, customer, or phone..."
+            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15"
           />
 
           <select
             value={orderStatusFilter}
-            onChange={(event) =>
-              setOrderStatusFilter(event.target.value)
-            }
-            className="px-4 py-3 border border-gray-200 rounded-xl outline-none focus:border-orange-400 text-sm bg-white"
+            onChange={(e) => setOrderStatusFilter(e.target.value)}
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15"
           >
-            <option value="all">All Orders</option>
+            <option value="all">All statuses</option>
             <option value="pending">Pending</option>
             <option value="confirmed">Confirmed</option>
             <option value="preparing">Preparing</option>
@@ -1448,272 +1218,259 @@ function DashboardSectionPage() {
           </select>
         </div>
 
+        {/* Order List */}
         {filteredOrders.length === 0 ? (
-          <div className="text-center py-16">
-            <div className="w-14 h-14 rounded-2xl bg-orange-50 text-orange-500 flex items-center justify-center mx-auto mb-4">
+          <div className="py-16 text-center">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-50 text-orange-500">
               <ShoppingCart size={26} />
             </div>
-
-            <h3 className="font-semibold text-gray-800">
-              {orders.length === 0
-                ? "No orders yet"
-                : "No matching orders"}
+            <h3 className="text-base font-semibold text-slate-900">
+              {orders.length === 0 ? "No orders yet" : "No matching orders"}
             </h3>
-
-            <p className="text-sm text-gray-400 mt-2">
+            <p className="mt-1.5 text-sm text-slate-500">
               {orders.length === 0
                 ? "Customer orders will appear here."
-                : "Try changing your search or status filter."}
+                : "Try adjusting your search or status filter."}
             </p>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-3">
             {filteredOrders.map((order) => {
-              const items = orderItems.filter(
-                (item) => item.order_id === order.id
-              );
-
+              const items = orderItems.filter((i) => i.order_id === order.id);
               const isExpanded = expandedOrder === order.id;
               const isUpdating = updatingOrder === order.id;
 
               return (
                 <div
                   key={order.id}
-                  className={`border rounded-2xl overflow-hidden transition-colors ${
+                  className={`overflow-hidden rounded-2xl border transition ${
                     !order.is_read
-                      ? "border-blue-200 bg-blue-50/30"
-                      : "border-gray-100 bg-white"
+                      ? "border-sky-200 bg-sky-50/30"
+                      : "border-slate-200/80 bg-white"
                   }`}
                 >
-                  <div className="p-5">
-                    <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-bold text-gray-900">
-                            Order #{order.order_number}
-                          </h3>
+                  <div className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-bold tabular-nums text-slate-900">
+                          Order #{order.order_number}
+                        </h3>
 
-                          {!order.is_read && (
-                            <span className="px-2 py-1 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold tracking-wide">
-                              NEW
-                            </span>
-                          )}
-
-                          <span
-                            className={`px-2.5 py-1 rounded-full text-xs font-semibold capitalize ${getStatusStyle(
-                              order.status
-                            )}`}
-                          >
-                            {order.status}
+                        {!order.is_read && (
+                          <span className="rounded-full bg-sky-600 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">
+                            NEW
                           </span>
-                        </div>
+                        )}
 
-                        <p className="text-sm font-medium text-gray-700 mt-2">
-                          {order.customer_name}
-                        </p>
-
-                        <p className="text-xs text-gray-400 mt-1">
-                          {order.customer_phone || "No phone number"}
-                          {" · "}
-                          {formatDate(order.created_at)}
-                        </p>
-                      </div>
-
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                        <div className="sm:text-right">
-                          <p className="text-xs text-gray-400">
-                            Order Total
-                          </p>
-
-                          <p className="text-lg font-bold text-gray-900">
-                            {formatPrice(order.total)}
-                          </p>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const willExpand = !isExpanded;
-
-                            setExpandedOrder(
-                              willExpand ? order.id : null
-                            );
-
-                            if (willExpand) {
-                              void markOrderAsRead(order.id);
-                            }
-                          }}
-                          className="px-4 py-2.5 rounded-xl border border-gray-200 text-sm font-medium text-gray-600 hover:bg-gray-50"
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ring-1 ring-inset ${getStatusStyle(
+                            order.status
+                          )}`}
                         >
-                          {isExpanded ? "Hide Details" : "View Details"}
-                        </button>
+                          {order.status}
+                        </span>
+
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
+                            order.payment_status === "paid"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {order.payment_status}
+                        </span>
                       </div>
+
+                      <p className="mt-2 text-sm font-semibold text-slate-800">
+                        {order.customer_name}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        {order.customer_phone || "No phone"} ·{" "}
+                        {formatDate(order.created_at)}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-4 sm:justify-end">
+                      <div className="sm:text-right">
+                        <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                          Total
+                        </p>
+                        <p className="text-lg font-bold tabular-nums text-slate-900">
+                          {formatPrice(order.total)}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const willExpand = !isExpanded;
+                          setExpandedOrder(willExpand ? order.id : null);
+                          if (willExpand) void markOrderAsRead(order.id);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                      >
+                        {isExpanded ? (
+                          <>
+                            Hide <ChevronUp size={15} />
+                          </>
+                        ) : (
+                          <>
+                            Details <ChevronDown size={15} />
+                          </>
+                        )}
+                      </button>
                     </div>
                   </div>
 
                   {isExpanded && (
-                    <div className="border-t border-gray-100 bg-gray-50 p-5 space-y-6">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                        <div>
-                          <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wide mb-3">
-                            Customer Details
+                    <div className="space-y-5 border-t border-slate-200/70 bg-slate-50/70 p-5">
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div className="rounded-xl border border-slate-200/70 bg-white p-4">
+                          <h4 className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                            Customer
                           </h4>
-
-                          <p className="text-sm font-semibold text-gray-800">
+                          <p className="text-sm font-semibold text-slate-900">
                             {order.customer_name}
                           </p>
-
-                          <p className="text-sm text-gray-500 mt-1">
-                            {order.customer_phone || "No phone provided"}
-                          </p>
-
-                          {order.customer_email && (
-                            <p className="text-sm text-gray-500 mt-1">
-                              {order.customer_email}
+                          <div className="mt-2 space-y-1 text-xs text-slate-600">
+                            <p className="flex items-center gap-1.5">
+                              <Phone size={13} className="text-slate-400" />
+                              {order.customer_phone || "No phone provided"}
                             </p>
-                          )}
+                            {order.customer_email && (
+                              <p className="flex items-center gap-1.5">
+                                <Mail size={13} className="text-slate-400" />
+                                {order.customer_email}
+                              </p>
+                            )}
+                          </div>
                         </div>
 
-                        <div>
-                          <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wide mb-3">
-                            Delivery Details
+                        <div className="rounded-xl border border-slate-200/70 bg-white p-4">
+                          <h4 className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                            Fulfillment
                           </h4>
-
-                          <p className="text-sm text-gray-700 capitalize">
+                          <span className="inline-block rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold uppercase text-slate-700">
                             {order.delivery_method || "Not specified"}
-                          </p>
-
-                          <p className="text-sm text-gray-500 mt-1">
+                          </span>
+                          <p className="mt-2 flex items-start gap-1.5 text-xs text-slate-600">
+                            <MapPin
+                              size={13}
+                              className="mt-0.5 shrink-0 text-slate-400"
+                            />
                             {order.delivery_address || "Pickup / No address"}
                           </p>
                         </div>
                       </div>
 
-                      <div>
-                        <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wide mb-3">
-                          Ordered Products
+                      <div className="rounded-xl border border-slate-200/70 bg-white p-4">
+                        <h4 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          Ordered Items
                         </h4>
 
                         {items.length === 0 ? (
-                          <p className="text-sm text-gray-400">
+                          <p className="text-sm text-slate-400">
                             No order items found.
                           </p>
                         ) : (
-                          <div className="space-y-3">
+                          <div className="divide-y divide-slate-100">
                             {items.map((item) => (
                               <div
                                 key={item.id}
-                                className="flex justify-between gap-4 bg-white rounded-xl p-4"
+                                className="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0"
                               >
                                 <div className="min-w-0">
-                                  <p className="text-sm font-semibold text-gray-800">
-                                    {item.product_name}
+                                  <p className="text-sm font-semibold text-slate-900">
+                                    {item.quantity}× {item.product_name}
                                   </p>
-
-                                  {item.size_name && (
-                                    <p className="text-xs text-gray-400 mt-1">
-                                      Size: {item.size_name}
-                                    </p>
-                                  )}
-
-                                  <p className="text-xs text-gray-400 mt-1">
-                                    Qty: {item.quantity} ×{" "}
-                                    {formatPrice(item.unit_price)}
+                                  <p className="mt-0.5 text-xs text-slate-500">
+                                    {item.size_name
+                                      ? `${item.size_name} · `
+                                      : ""}
+                                    {formatPrice(item.unit_price)} each
                                   </p>
-
                                   {item.item_note && (
-                                    <p className="text-xs text-orange-600 mt-2">
+                                    <p className="mt-1 text-xs font-medium text-orange-600">
                                       Note: {item.item_note}
                                     </p>
                                   )}
                                 </div>
-
-                                <p className="text-sm font-bold text-gray-800 whitespace-nowrap">
+                                <p className="shrink-0 text-sm font-bold tabular-nums text-slate-900">
                                   {formatPrice(item.subtotal)}
                                 </p>
                               </div>
                             ))}
                           </div>
                         )}
-                      </div>
 
-                      <div className="bg-white rounded-xl p-4 space-y-2">
-                        <div className="flex justify-between text-sm">
-                          <span className="text-gray-500">Subtotal</span>
-                          <span>{formatPrice(order.subtotal)}</span>
-                        </div>
-
-                        <div className="flex justify-between text-sm">
-                          <span className="text-gray-500">
-                            Delivery Fee
-                          </span>
-                          <span>{formatPrice(order.delivery_fee)}</span>
-                        </div>
-
-                        <div className="flex justify-between font-bold border-t border-gray-100 pt-3">
-                          <span>Total</span>
-                          <span>{formatPrice(order.total)}</span>
-                        </div>
-
-                        <p className="text-xs text-gray-500 pt-1">
-                          Payment method:{" "}
-                          <span className="font-semibold uppercase">
-                            {order.payment_method || "Not specified"}
-                          </span>
-                        </p>
-
-                        <p className="text-xs text-gray-500">
-                          Payment status:{" "}
-                          <span className="font-semibold capitalize">
-                            {order.payment_status}
-                          </span>
-                        </p>
-
-                        {order.notes && (
-                          <p className="text-sm text-gray-500 pt-2">
-                            Customer note: {order.notes}
+                        <div className="mt-4 space-y-1.5 border-t border-dashed border-slate-200 pt-3 text-sm">
+                          <div className="flex justify-between text-slate-500">
+                            <span>Subtotal</span>
+                            <span className="tabular-nums text-slate-800">
+                              {formatPrice(order.subtotal)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-slate-500">
+                            <span>Delivery fee</span>
+                            <span className="tabular-nums text-slate-800">
+                              {formatPrice(order.delivery_fee)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between border-t border-slate-100 pt-2 font-bold text-slate-900">
+                            <span>Total</span>
+                            <span className="tabular-nums">
+                              {formatPrice(order.total)}
+                            </span>
+                          </div>
+                          <p className="pt-1 text-xs text-slate-500">
+                            Payment:{" "}
+                            <span className="font-semibold uppercase text-slate-700">
+                              {order.payment_method || "—"}
+                            </span>
                           </p>
-                        )}
+                          {order.notes && (
+                            <p className="text-xs text-slate-600">
+                              Customer note: {order.notes}
+                            </p>
+                          )}
+                        </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div>
-                          <label className="block text-xs font-semibold text-gray-500 mb-2">
-                            ORDER STATUS
+                          <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            Order status
                           </label>
-
                           <select
                             value={order.status}
                             disabled={
                               isUpdating ||
-                              (orderStatusTransitions[order.status] || []).length === 0
+                              (orderStatusTransitions[order.status] || [])
+                                .length === 0
                             }
-                            onChange={(event) =>
+                            onChange={(e) =>
                               void updateOrderField(
                                 order.id,
                                 "status",
-                                event.target.value
+                                e.target.value
                               )
                             }
-                            className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:border-orange-400 disabled:opacity-50"
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 outline-none focus:border-orange-500 disabled:opacity-50"
                           >
                             <option value={order.status}>
                               {order.status.charAt(0).toUpperCase() +
                                 order.status.slice(1)}{" "}
                               (Current)
                             </option>
-
                             {(orderStatusTransitions[order.status] || [])
-                              .filter((status) => {
-                                if (
-                                  status === "delivering" &&
-                                  order.delivery_method?.toLowerCase() === "pickup"
-                                ) {
-                                  return false;
-                                }
-
-                                return true;
-                              })
+                              .filter(
+                                (s) =>
+                                  !(
+                                    s === "delivering" &&
+                                    order.delivery_method?.toLowerCase() ===
+                                      "pickup"
+                                  )
+                              )
                               .map((status) => (
                                 <option key={status} value={status}>
                                   {status.charAt(0).toUpperCase() +
@@ -1724,21 +1481,20 @@ function DashboardSectionPage() {
                         </div>
 
                         <div>
-                          <label className="block text-xs font-semibold text-gray-500 mb-2">
-                            PAYMENT STATUS
+                          <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            Payment status
                           </label>
-
                           <select
                             value={order.payment_status}
                             disabled={isUpdating}
-                            onChange={(event) =>
+                            onChange={(e) =>
                               void updateOrderField(
                                 order.id,
                                 "payment_status",
-                                event.target.value
+                                e.target.value
                               )
                             }
-                            className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:border-orange-400 disabled:opacity-50"
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 outline-none focus:border-orange-500 disabled:opacity-50"
                           >
                             <option value="unpaid">Unpaid</option>
                             <option value="paid">Paid</option>
@@ -1747,8 +1503,8 @@ function DashboardSectionPage() {
                       </div>
 
                       {isUpdating && (
-                        <p className="text-xs text-orange-500">
-                          Updating order...
+                        <p className="text-xs font-medium text-orange-600">
+                          Saving order changes...
                         </p>
                       )}
                     </div>
@@ -1767,77 +1523,70 @@ function DashboardSectionPage() {
   // ==========================================
 
   return (
-    <div className="space-y-7">
-      {/* HEADER */}
-
-      <div>
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs">
         <Link
           to="/dashboard"
-          className="inline-flex items-center gap-2 text-xs text-gray-400 hover:text-orange-500 mb-5"
+          className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-orange-600"
         >
-          <ArrowLeft size={15} />
+          <ArrowLeft size={14} />
           Back to overview
         </Link>
 
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 bg-orange-50 text-orange-500 rounded-2xl flex items-center justify-center">
-              <Icon size={27} />
+            <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-orange-50 text-orange-600 ring-1 ring-inset ring-orange-500/15">
+              <Icon size={24} />
             </div>
 
             <div>
-              <h1 className="text-2xl md:text-3xl font-bold text-gray-900">
-                {section.title}
-              </h1>
-
-              <p className="text-sm text-gray-500 mt-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+                  {section.title}
+                </h1>
+                {selectedStore && (
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                    {selectedStore.name}
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-sm text-slate-500">
                 {section.description}
               </p>
-
-              {selectedStore && (
-                <p className="text-xs text-orange-500 mt-1">
-                  {selectedStore.name}
-                </p>
-              )}
             </div>
           </div>
-
-          {/* VISIT STORE */}
 
           {sectionKey === "store" && selectedStore && (
             <Link
               to={`/t/${encodeURIComponent(selectedStore.slug)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold rounded-xl transition-colors"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-orange-600"
             >
               <ExternalLink size={16} />
               Visit My Store
             </Link>
           )}
 
-          {/* ADD PRODUCT */}
-
           {sectionKey === "products" && selectedStore && (
             <Link
               to={`/dashboard/products/new?storeId=${encodeURIComponent(
                 selectedStore.id
               )}`}
-              className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold rounded-xl transition-colors"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-orange-600"
             >
               <Plus size={17} />
               Add Product
             </Link>
           )}
 
-          {/* ADD CATEGORY */}
-
           {sectionKey === "categories" && selectedStore && (
             <Link
               to={`/dashboard/categories/new?storeId=${encodeURIComponent(
                 selectedStore.id
               )}`}
-              className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold rounded-xl transition-colors"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-orange-600"
             >
               <Plus size={17} />
               Add Category
@@ -1846,24 +1595,19 @@ function DashboardSectionPage() {
         </div>
       </div>
 
-      {/* REALTIME NEW ORDER NOTIFICATION */}
-
+      {/* Realtime Order Banner */}
       {sectionKey === "orders" && newOrderNotification && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 bg-green-50 border border-green-200 rounded-xl p-4 shadow-sm animate-in fade-in slide-in-from-top-2 duration-300"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3.5 text-emerald-900 shadow-xs"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 shrink-0 rounded-full bg-green-100 text-green-600 flex items-center justify-center">
-              <Bell size={19} />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+              <Bell size={17} />
             </div>
-
             <div className="min-w-0">
-              <p className="text-sm font-bold text-green-800">
-                New order received!
-              </p>
-
-              <p className="text-xs text-green-700 mt-1 break-words">
+              <p className="text-sm font-semibold">New order received</p>
+              <p className="truncate text-xs text-emerald-700">
                 {newOrderNotification}
               </p>
             </div>
@@ -1872,171 +1616,177 @@ function DashboardSectionPage() {
           <button
             type="button"
             onClick={() => setNewOrderNotification(null)}
-            className="shrink-0 p-2 text-green-700 hover:bg-green-100 rounded-lg transition-colors"
+            className="rounded-lg p-1.5 text-emerald-700 transition hover:bg-emerald-100"
             aria-label="Dismiss notification"
           >
-            <X size={18} />
+            <X size={17} />
           </button>
         </div>
       )}
 
-      {/* NO SELECTED STORE */}
-
+      {/* Body */}
       {!storeLoading && !selectedStore ? (
-        <div className="bg-white border border-gray-100 rounded-2xl p-10 text-center">
-          <Store
-            size={32}
-            className="mx-auto text-orange-400 mb-3"
-          />
-
-          <h3 className="font-semibold text-gray-800">
+        <div className="rounded-3xl border border-slate-200/80 bg-white p-12 text-center">
+          <Store size={32} className="mx-auto mb-3 text-orange-500" />
+          <h3 className="text-base font-semibold text-slate-900">
             No store selected
           </h3>
-
-          <p className="text-sm text-gray-400 mt-2">
-            Create or join a store to manage its information.
+          <p className="mt-1.5 text-sm text-slate-500">
+            Create or select a store to manage its data.
           </p>
         </div>
       ) : (
         <>
-          {/* MY STORE */}
-
-          {sectionKey === "store" && selectedStore && (
-            <MyStoreSection />
-          )}
-
-          {/* PRODUCTS */}
+          {sectionKey === "store" && selectedStore && <MyStoreSection />}
 
           {sectionKey === "products" && (
-            <div className="bg-white border border-gray-100 rounded-2xl p-5 md:p-8">
+            <div className="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-7">
               {renderProducts()}
             </div>
           )}
 
-          {/* CATEGORIES */}
-
           {sectionKey === "categories" && (
-            <div className="bg-white border border-gray-100 rounded-2xl p-5 md:p-8">
+            <div className="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-7">
               {renderCategories()}
             </div>
           )}
 
-          {/* ORDERS */}
-
           {sectionKey === "orders" && (
-            <div className="bg-white border border-gray-100 rounded-2xl p-5 md:p-8">
+            <div className="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-7">
               {renderOrders()}
             </div>
           )}
 
-          {/* ANALYTICS */}
-
-          {sectionKey === "analytics" && (
-            <AnalyticsSection />
-          )}
-
-          {/* PAYMENT SETTINGS */}
+          {sectionKey === "analytics" && <AnalyticsSection />}
 
           {sectionKey === "payments" && selectedStore && (
-            <div className="space-y-5">
+            <div className="space-y-4">
               {paymentAccountError && (
-                <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
                   <AlertCircle size={18} className="mt-0.5 shrink-0" />
                   <div>
-                    <p className="font-semibold">Unable to load payment settings</p>
-                    <p className="mt-1">{paymentAccountError}</p>
+                    <p className="font-semibold">
+                      Unable to load payment settings
+                    </p>
+                    <p className="mt-0.5 text-xs">{paymentAccountError}</p>
                   </div>
                 </div>
               )}
 
-              <div className="rounded-2xl border border-gray-100 bg-white p-5 md:p-8">
+              <div className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="flex items-center gap-4">
-                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
-                      <CreditCard size={27} />
+                    <div className="flex h-13 w-13 items-center justify-center rounded-2xl bg-sky-50 text-sky-600 ring-1 ring-inset ring-sky-500/15">
+                      <CreditCard size={24} />
                     </div>
                     <div>
-                      <h2 className="text-lg font-bold text-gray-900">PayMongo</h2>
-                      <p className="mt-1 text-sm text-gray-500">GCash payments for {selectedStore.name}</p>
+                      <h2 className="text-lg font-bold text-slate-900">
+                        PayMongo
+                      </h2>
+                      <p className="text-sm text-slate-500">
+                        GCash payments for {selectedStore.name}
+                      </p>
                     </div>
                   </div>
-                  <span
-  className={`inline-flex w-fit items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ${
-    paymentAccount?.connection_status === "connected"
-      ? "bg-green-50 text-green-700"
-      : paymentAccount?.connection_status === "pending"
-        ? "bg-yellow-50 text-yellow-700"
-        : paymentAccount?.connection_status === "restricted"
-          ? "bg-red-50 text-red-700"
-          : "bg-gray-100 text-gray-600"
-  }`}
->
-  <span
-    className={`h-2 w-2 rounded-full ${
-      paymentAccount?.connection_status === "connected"
-        ? "bg-green-500"
-        : paymentAccount?.connection_status === "pending"
-          ? "bg-yellow-500"
-          : paymentAccount?.connection_status === "restricted"
-            ? "bg-red-500"
-            : "bg-gray-400"
-    }`}
-  />
 
-  {paymentAccount?.connection_status === "connected"
-    ? "Connected"
-    : paymentAccount?.connection_status === "pending"
-      ? "Pending"
-      : paymentAccount?.connection_status === "restricted"
-        ? "Restricted"
-        : paymentAccount?.connection_status === "disconnected"
-          ? "Disconnected"
-          : "Not connected"}
-</span>
+                  <span
+                    className={`inline-flex w-fit items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ring-inset ${
+                      paymentAccount?.connection_status === "connected"
+                        ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20"
+                        : paymentAccount?.connection_status === "pending"
+                          ? "bg-amber-50 text-amber-700 ring-amber-600/20"
+                          : paymentAccount?.connection_status === "restricted"
+                            ? "bg-rose-50 text-rose-700 ring-rose-600/20"
+                            : "bg-slate-100 text-slate-600 ring-slate-500/20"
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        paymentAccount?.connection_status === "connected"
+                          ? "bg-emerald-500"
+                          : paymentAccount?.connection_status === "pending"
+                            ? "bg-amber-500"
+                            : paymentAccount?.connection_status === "restricted"
+                              ? "bg-rose-500"
+                              : "bg-slate-400"
+                      }`}
+                    />
+                    {paymentAccount?.connection_status === "connected"
+                      ? "Connected"
+                      : paymentAccount?.connection_status === "pending"
+                        ? "Pending"
+                        : paymentAccount?.connection_status === "restricted"
+                          ? "Restricted"
+                          : paymentAccount?.connection_status === "disconnected"
+                            ? "Disconnected"
+                            : "Not connected"}
+                  </span>
                 </div>
 
-                <div className="mt-7 rounded-xl border border-gray-200 p-4 md:p-5">
-                  <div className="flex items-start gap-3">
-                    <div className="rounded-lg bg-gray-100 p-2 text-gray-600">
+                <div className="mt-6 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-5">
+                  <div className="flex items-start gap-3.5">
+                    <div className="rounded-xl bg-white p-2.5 text-slate-700 ring-1 ring-slate-200/80">
                       <ShieldCheck size={20} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h3 className="font-semibold text-gray-900">Connect your own PayMongo account</h3>
-                      <p className="mt-1 text-sm leading-6 text-gray-500">Each store will use its own PayMongo account so payments are processed for that store, rather than being pooled into MineYu's account.</p>
+                      <h3 className="text-sm font-semibold text-slate-900">
+                        Connect your own PayMongo account
+                      </h3>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-500 sm:text-sm">
+                        Each store uses its own PayMongo account so payouts go
+                        directly to your store instead of being pooled.
+                      </p>
                     </div>
                   </div>
 
                   {paymentAccountLoading ? (
-                    <div className="mt-5 flex items-center gap-2 text-sm text-gray-500">
+                    <div className="mt-5 flex items-center gap-2 text-sm text-slate-500">
                       <RefreshCw size={15} className="animate-spin" />
                       Checking connection status...
                     </div>
                   ) : (
-                    <div className="mt-5 space-y-3">
-                      <div className="flex items-center justify-between gap-3 border-t border-gray-100 pt-4 text-sm">
-                        <span className="text-gray-500">Connection status</span>
-                        <span className="font-medium capitalize text-gray-800">{paymentAccount?.connection_status?.replaceAll("_", " ") || "Not connected"}</span>
+                    <dl className="mt-5 divide-y divide-slate-200/70 border-t border-slate-200/70 text-sm">
+                      <div className="flex items-center justify-between gap-3 py-3">
+                        <dt className="text-slate-500">Connection status</dt>
+                        <dd className="font-semibold capitalize text-slate-900">
+                          {paymentAccount?.connection_status?.replaceAll(
+                            "_",
+                            " "
+                          ) || "Not connected"}
+                        </dd>
                       </div>
-                      <div className="flex items-center justify-between gap-3 text-sm">
-                        <span className="text-gray-500">GCash</span>
-                        <span className="font-medium text-gray-800">{paymentAccount?.gcash_enabled ? "Enabled" : "Not configured"}</span>
+                      <div className="flex items-center justify-between gap-3 py-3">
+                        <dt className="text-slate-500">GCash</dt>
+                        <dd className="font-semibold text-slate-900">
+                          {paymentAccount?.gcash_enabled
+                            ? "Enabled"
+                            : "Not configured"}
+                        </dd>
                       </div>
                       {paymentAccount?.account_id && (
-                        <div className="flex items-center justify-between gap-3 text-sm">
-                          <span className="text-gray-500">PayMongo account ID</span>
-                          <span className="max-w-[60%] truncate font-mono text-xs text-gray-700">{paymentAccount.account_id}</span>
+                        <div className="flex items-center justify-between gap-3 py-3">
+                          <dt className="text-slate-500">Account ID</dt>
+                          <dd className="max-w-[60%] truncate rounded-md bg-white px-2 py-0.5 font-mono text-xs text-slate-700 ring-1 ring-slate-200">
+                            {paymentAccount.account_id}
+                          </dd>
                         </div>
                       )}
-                    </div>
+                    </dl>
                   )}
 
-                  <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
-                    <div className="flex items-start gap-3">
-                      <Clock3 size={19} className="mt-0.5 shrink-0 text-amber-700" />
-                      <div>
-                        <p className="text-sm font-semibold text-amber-900">PayMongo linking is not available yet</p>
-                        <p className="mt-1 text-sm leading-6 text-amber-800">MineYu is preparing its platform integration. Linked Accounts access requires an eligible registered business account and PayMongo approval. You can continue setting up your store while this is pending.</p>
-                      </div>
+                  <div className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-200/80 bg-amber-50 p-4">
+                    <Clock3
+                      size={18}
+                      className="mt-0.5 shrink-0 text-amber-700"
+                    />
+                    <div className="text-xs leading-relaxed text-amber-900 sm:text-sm">
+                      <p className="font-semibold">
+                        PayMongo linking is not available yet
+                      </p>
+                      <p className="mt-0.5 text-amber-800">
+                        Linked Accounts require PayMongo platform approval. You can
+                        continue managing your store while this is pending.
+                      </p>
                     </div>
                   </div>
 
@@ -2044,60 +1794,62 @@ function DashboardSectionPage() {
                     type="button"
                     disabled
                     title="Available after MineYu receives PayMongo Linked Accounts approval"
-                    className="mt-5 inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-gray-200 px-5 py-3 text-sm font-semibold text-gray-500 sm:w-auto"
+                    className="mt-5 inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-slate-200 px-5 py-3 text-sm font-semibold text-slate-500 sm:w-auto"
                   >
                     <CreditCard size={17} />
                     Connect PayMongo (Coming soon)
                   </button>
                 </div>
 
-                <p className="mt-5 text-xs leading-5 text-gray-400">For security, PayMongo secret keys and webhook signing secrets will never be requested or stored in this dashboard form.</p>
+                <p className="mt-4 text-xs text-slate-400">
+                  For security, secret keys and webhook signing secrets are never
+                  requested or stored in this dashboard.
+                </p>
               </div>
             </div>
           )}
 
-          {/* OTHER SECTIONS */}
-
-          {!["store", "products", "categories", "orders", "analytics", "payments"].includes(sectionKey) && (
-            <div className="bg-white border border-gray-100 rounded-2xl p-6 md:p-8">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="w-2 h-2 bg-orange-500 rounded-full" />
-
-                <h2 className="font-bold text-gray-900">
+          {![
+            "store",
+            "products",
+            "categories",
+            "orders",
+            "analytics",
+            "payments",
+          ].includes(sectionKey) && (
+            <div className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8">
+              <div className="mb-5 flex items-center gap-2.5">
+                <span className="h-2 w-2 rounded-full bg-orange-500" />
+                <h2 className="text-base font-bold text-slate-900">
                   Available features
                 </h2>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {section.features.map((feature) => (
                   <div
                     key={feature}
-                    className="flex items-center gap-3 p-4 rounded-xl bg-gray-50"
+                    className="flex items-center gap-3 rounded-2xl border border-slate-200/70 bg-slate-50/70 p-4"
                   >
-                    <div className="w-7 h-7 bg-orange-100 text-orange-600 rounded-lg flex items-center justify-center text-xs">
-                      ✓
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-orange-100 text-orange-600">
+                      <Check size={14} strokeWidth={2.5} />
                     </div>
-
-                    <p className="text-sm text-gray-700">
+                    <p className="text-sm font-medium text-slate-700">
                       {feature}
                     </p>
                   </div>
                 ))}
               </div>
 
-              <div className="mt-8 py-12 border border-dashed border-gray-200 rounded-xl text-center">
-                <div className="w-12 h-12 rounded-full bg-orange-50 text-orange-500 flex items-center justify-center mx-auto mb-3">
+              <div className="mt-7 rounded-2xl border border-dashed border-slate-200 bg-slate-50/40 px-6 py-12 text-center">
+                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-50 text-orange-500">
                   <Icon size={22} />
                 </div>
-
-                <h3 className="font-semibold text-gray-800">
+                <h3 className="text-sm font-semibold text-slate-900">
                   {section.title} management
                 </h3>
-
-                <p className="text-sm text-gray-400 mt-2 max-w-sm mx-auto">
-                  Manage {section.title.toLowerCase()} for{" "}
-                  {selectedStore?.name}. This section will use the
-                  currently selected store.
+                <p className="mx-auto mt-1.5 max-w-sm text-xs leading-relaxed text-slate-500">
+                  Manage {section.title.toLowerCase()} for {selectedStore?.name}.
                 </p>
               </div>
             </div>
@@ -2105,18 +1857,14 @@ function DashboardSectionPage() {
         </>
       )}
 
-      {/* ======================================
-          DELETE PRODUCT CONFIRMATION
-      ====================================== */}
-
+      {/* Delete Product Modal */}
       {productToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-3xl border border-slate-200/80 bg-white p-6 shadow-2xl">
             <div className="mb-5 flex items-center justify-between">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600">
-                <Trash2 size={23} />
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+                <Trash2 size={22} />
               </div>
-
               <button
                 type="button"
                 disabled={!!deletingProductId}
@@ -2124,31 +1872,24 @@ function DashboardSectionPage() {
                   setProductToDelete(null);
                   setDeleteError("");
                 }}
-                className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50"
+                className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
                 aria-label="Close dialog"
               >
-                <X size={20} />
+                <X size={19} />
               </button>
             </div>
 
-            <h2 className="text-lg font-bold text-gray-900">
-              Delete Product?
-            </h2>
-
-            <p className="mt-2 text-sm leading-6 text-gray-500">
+            <h2 className="text-lg font-bold text-slate-900">Delete product?</h2>
+            <p className="mt-2 text-sm text-slate-500">
               Are you sure you want to delete{" "}
-              <span className="font-semibold text-gray-800">
+              <span className="font-semibold text-slate-900">
                 {productToDelete.name}
               </span>
-              ?
-            </p>
-
-            <p className="mt-2 text-xs text-red-500">
-              This action cannot be undone.
+              ? This cannot be undone.
             </p>
 
             {deleteError && (
-              <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+              <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
                 {deleteError}
               </div>
             )}
@@ -2161,16 +1902,15 @@ function DashboardSectionPage() {
                   setProductToDelete(null);
                   setDeleteError("");
                 }}
-                className="rounded-xl border border-gray-200 px-4 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
               >
                 Cancel
               </button>
-
               <button
                 type="button"
                 disabled={!!deletingProductId}
                 onClick={() => void handleDeleteProduct()}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-500 px-4 py-3 text-sm font-semibold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60"
               >
                 {deletingProductId === productToDelete.id ? (
                   <>
@@ -2178,10 +1918,7 @@ function DashboardSectionPage() {
                     Deleting...
                   </>
                 ) : (
-                  <>
-                    <Trash2 size={15} />
-                    Delete Product
-                  </>
+                  "Delete"
                 )}
               </button>
             </div>
@@ -2189,18 +1926,14 @@ function DashboardSectionPage() {
         </div>
       )}
 
-      {/* ======================================
-          DELETE CATEGORY CONFIRMATION
-      ====================================== */}
-
+      {/* Delete Category Modal */}
       {categoryToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-3xl border border-slate-200/80 bg-white p-6 shadow-2xl">
             <div className="mb-5 flex items-center justify-between">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600">
-                <Trash2 size={23} />
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+                <Trash2 size={22} />
               </div>
-
               <button
                 type="button"
                 disabled={!!deletingCategoryId}
@@ -2208,32 +1941,26 @@ function DashboardSectionPage() {
                   setCategoryToDelete(null);
                   setDeleteCategoryError("");
                 }}
-                className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50"
+                className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
                 aria-label="Close dialog"
               >
-                <X size={20} />
+                <X size={19} />
               </button>
             </div>
 
-            <h2 className="text-lg font-bold text-gray-900">
-              Delete Category?
+            <h2 className="text-lg font-bold text-slate-900">
+              Delete category?
             </h2>
-
-            <p className="mt-2 text-sm leading-6 text-gray-500">
+            <p className="mt-2 text-sm text-slate-500">
               Are you sure you want to delete{" "}
-              <span className="font-semibold text-gray-800">
+              <span className="font-semibold text-slate-900">
                 {categoryToDelete.name}
               </span>
-              ?
-            </p>
-
-            <p className="mt-2 text-xs text-gray-500">
-              Categories with assigned products cannot be deleted.
-              This action cannot be undone.
+              ? Categories with assigned products cannot be deleted.
             </p>
 
             {deleteCategoryError && (
-              <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+              <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
                 {deleteCategoryError}
               </div>
             )}
@@ -2246,16 +1973,15 @@ function DashboardSectionPage() {
                   setCategoryToDelete(null);
                   setDeleteCategoryError("");
                 }}
-                className="rounded-xl border border-gray-200 px-4 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
               >
                 Cancel
               </button>
-
               <button
                 type="button"
                 disabled={!!deletingCategoryId}
                 onClick={() => void handleDeleteCategory()}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-500 px-4 py-3 text-sm font-semibold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60"
               >
                 {deletingCategoryId === categoryToDelete.id ? (
                   <>
@@ -2263,10 +1989,7 @@ function DashboardSectionPage() {
                     Deleting...
                   </>
                 ) : (
-                  <>
-                    <Trash2 size={15} />
-                    Delete Category
-                  </>
+                  "Delete"
                 )}
               </button>
             </div>
@@ -2278,3 +2001,4 @@ function DashboardSectionPage() {
 }
 
 export default DashboardSectionPage;
+
