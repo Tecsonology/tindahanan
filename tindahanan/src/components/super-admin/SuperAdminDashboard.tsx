@@ -21,14 +21,25 @@ import {
   ExternalLink,
   Check,
   Loader2,
+  Flag,
+  Clock,
+  Eye,
+  Save,
+  Filter,
 } from "lucide-react";
 
 import { supabase } from "../../lib/supabase";
 
-type Section = "overview" | "owners" | "stores" | "subscriptions";
+type Section =
+  | "overview"
+  | "owners"
+  | "stores"
+  | "subscriptions"
+  | "reports";
 
 type StoreStatus = "active" | "inactive" | "suspended";
 type StorePlan = "starter" | "pro";
+type ReportStatus = "pending" | "reviewing" | "resolved" | "dismissed";
 
 interface Profile {
   id: string;
@@ -53,6 +64,12 @@ interface StoreRecord {
   city: string | null;
 }
 
+interface ProductRecord {
+  id: string;
+  store_id: string;
+  name: string;
+}
+
 interface OwnerRecord extends Profile {
   stores: StoreRecord[];
 }
@@ -62,11 +79,30 @@ interface StoreChanges {
   plan?: StorePlan;
 }
 
+interface ReportRecord {
+  id: string;
+  target_type: "store" | "product";
+  store_id: string;
+  product_id: string | null;
+  reporter_id: string | null;
+  reporter_email: string | null;
+  reason: string;
+  description: string;
+  evidence_url: string | null;
+  status: ReportStatus;
+  admin_notes: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 const navigation = [
   { id: "overview" as Section, label: "Overview", icon: LayoutDashboard },
   { id: "owners" as Section, label: "Store Owners", icon: Users },
   { id: "stores" as Section, label: "All Stores", icon: Store },
   { id: "subscriptions" as Section, label: "Subscriptions", icon: CreditCard },
+  { id: "reports" as Section, label: "Reports", icon: Flag },
 ];
 
 const formatDate = (date: string | null) => {
@@ -79,6 +115,15 @@ const formatDate = (date: string | null) => {
   });
 };
 
+const formatDateTime = (date: string | null) => {
+  if (!date) return "—";
+
+  return new Date(date).toLocaleString("en-PH", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+};
+
 const StatusBadge = ({ status }: { status: string }) => {
   const styles: Record<string, string> = {
     active: "bg-green-50 text-green-700 border-green-200",
@@ -86,6 +131,10 @@ const StatusBadge = ({ status }: { status: string }) => {
     suspended: "bg-red-50 text-red-700 border-red-200",
     starter: "bg-gray-100 text-gray-700 border-gray-200",
     pro: "bg-amber-50 text-amber-700 border-amber-200",
+    pending: "bg-amber-50 text-amber-700 border-amber-200",
+    reviewing: "bg-blue-50 text-blue-700 border-blue-200",
+    resolved: "bg-green-50 text-green-700 border-green-200",
+    dismissed: "bg-gray-100 text-gray-600 border-gray-200",
   };
 
   return (
@@ -94,7 +143,7 @@ const StatusBadge = ({ status }: { status: string }) => {
         styles[status] || styles.inactive
       }`}
     >
-      {status}
+      {status.replace("_", " ")}
     </span>
   );
 };
@@ -111,10 +160,19 @@ function SuperAdminDashboard() {
 
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [stores, setStores] = useState<StoreRecord[]>([]);
+  const [products, setProducts] = useState<ProductRecord[]>([]);
+  const [reports, setReports] = useState<ReportRecord[]>([]);
+
   const [search, setSearch] = useState("");
+  const [reportFilter, setReportFilter] = useState<"all" | ReportStatus>("all");
   const [selectedOwner, setSelectedOwner] = useState<string | null>(null);
+
   const [adminEmail, setAdminEmail] = useState("");
+  const [adminId, setAdminId] = useState<string | null>(null);
+
   const [updatingStoreId, setUpdatingStoreId] = useState<string | null>(null);
+  const [updatingReportId, setUpdatingReportId] = useState<string | null>(null);
+  const [reportNotes, setReportNotes] = useState<Record<string, string>>({});
 
   const loadDashboard = async (isRefresh = false) => {
     if (isRefresh) {
@@ -138,8 +196,8 @@ function SuperAdminDashboard() {
       }
 
       setAdminEmail(user.email || "");
+      setAdminId(user.id);
 
-      // Verify platform administrator access.
       const { data: adminRecord, error: adminError } = await supabase
         .from("platform_admins")
         .select("user_id")
@@ -148,7 +206,7 @@ function SuperAdminDashboard() {
 
       if (adminError) {
         throw new Error(
-          "Unable to verify admin access. Check your platform_admins RLS policies.",
+          "Unable to verify admin access. Check your platform_admins RLS policies."
         );
       }
 
@@ -160,8 +218,12 @@ function SuperAdminDashboard() {
 
       setAuthorized(true);
 
-      // Fetch profiles and stores only. Staff are not queried.
-      const [profilesResult, storesResult] = await Promise.all([
+      const [
+        profilesResult,
+        storesResult,
+        reportsResult,
+        productsResult,
+      ] = await Promise.all([
         supabase
           .from("profiles")
           .select("id, full_name, phone, avatar_url, created_at")
@@ -170,20 +232,50 @@ function SuperAdminDashboard() {
         supabase
           .from("stores")
           .select(
-            "id, owner_id, name, slug, logo, plan, status, created_at, owner_name, owner_phone, owner_email, city",
+            "id, owner_id, name, slug, logo, plan, status, created_at, owner_name, owner_phone, owner_email, city"
           )
           .order("created_at", { ascending: false }),
+
+        supabase
+          .from("reports")
+          .select(
+            "id, target_type, store_id, product_id, reporter_id, reporter_email, reason, description, evidence_url, status, admin_notes, reviewed_by, reviewed_at, created_at, updated_at"
+          )
+          .order("created_at", { ascending: false }),
+
+        supabase
+          .from("products")
+          .select("id, store_id, name"),
       ]);
 
       if (profilesResult.error) throw profilesResult.error;
       if (storesResult.error) throw storesResult.error;
+      if (reportsResult.error) throw reportsResult.error;
+      if (productsResult.error) throw productsResult.error;
 
       setProfiles((profilesResult.data || []) as Profile[]);
       setStores((storesResult.data || []) as StoreRecord[]);
+      setProducts((productsResult.data || []) as ProductRecord[]);
+
+      const loadedReports = (reportsResult.data || []) as ReportRecord[];
+      setReports(loadedReports);
+
+      setReportNotes((previous) => {
+        const next = { ...previous };
+
+        loadedReports.forEach((report) => {
+          if (!(report.id in next)) {
+            next[report.id] = report.admin_notes || "";
+          }
+        });
+
+        return next;
+      });
     } catch (err) {
       console.error("Super Admin Dashboard Error:", err);
+
       setError(
-        err instanceof Error ? err.message : "Failed to load dashboard data.",
+        err instanceof Error ? err.message : "Failed to load dashboard data."
       );
     } finally {
       setLoading(false);
@@ -198,7 +290,7 @@ function SuperAdminDashboard() {
   const owners = useMemo<OwnerRecord[]>(() => {
     return profiles
       .filter((profile) =>
-        stores.some((store) => store.owner_id === profile.id),
+        stores.some((store) => store.owner_id === profile.id)
       )
       .map((profile) => ({
         ...profile,
@@ -207,23 +299,39 @@ function SuperAdminDashboard() {
   }, [profiles, stores]);
 
   const activeStores = stores.filter(
-    (store) => store.status === "active",
+    (store) => store.status === "active"
   ).length;
 
   const inactiveStores = stores.filter(
-    (store) => store.status === "inactive",
+    (store) => store.status === "inactive"
   ).length;
 
   const suspendedStores = stores.filter(
-    (store) => store.status === "suspended",
+    (store) => store.status === "suspended"
   ).length;
 
   const starterStores = stores.filter(
-    (store) => store.plan === "starter",
+    (store) => store.plan === "starter"
   ).length;
 
   const proStores = stores.filter(
-    (store) => store.plan === "pro",
+    (store) => store.plan === "pro"
+  ).length;
+
+  const pendingReports = reports.filter(
+    (report) => report.status === "pending"
+  ).length;
+
+  const reviewingReports = reports.filter(
+    (report) => report.status === "reviewing"
+  ).length;
+
+  const resolvedReports = reports.filter(
+    (report) => report.status === "resolved"
+  ).length;
+
+  const dismissedReports = reports.filter(
+    (report) => report.status === "dismissed"
   ).length;
 
   const filteredOwners = owners.filter((owner) => {
@@ -233,7 +341,7 @@ function SuperAdminDashboard() {
       (owner.full_name || "").toLowerCase().includes(query) ||
       (owner.phone || "").toLowerCase().includes(query) ||
       owner.stores.some((store) =>
-        store.name.toLowerCase().includes(query),
+        store.name.toLowerCase().includes(query)
       )
     );
   });
@@ -242,7 +350,7 @@ function SuperAdminDashboard() {
     const query = search.toLowerCase();
 
     const owner = profiles.find(
-      (profile) => profile.id === store.owner_id,
+      (profile) => profile.id === store.owner_id
     );
 
     return (
@@ -254,6 +362,34 @@ function SuperAdminDashboard() {
     );
   });
 
+  const filteredReports = reports.filter((report) => {
+    const query = search.toLowerCase();
+
+    const matchesFilter =
+      reportFilter === "all" || report.status === reportFilter;
+
+    const store = stores.find((item) => item.id === report.store_id);
+
+    const product = report.product_id
+      ? products.find((item) => item.id === report.product_id)
+      : undefined;
+
+    const searchable = [
+      report.target_type,
+      report.reason,
+      report.description,
+      report.reporter_email || "",
+      report.status,
+      store?.name || "",
+      product?.name || "",
+      report.product_id || "",
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    return matchesFilter && searchable.includes(query);
+  });
+
   const currentTitle =
     navigation.find((item) => item.id === section)?.label || "Overview";
 
@@ -262,10 +398,9 @@ function SuperAdminDashboard() {
     window.location.href = "/login";
   };
 
-  // Update store status or subscription plan through the secure RPC.
   const updateStore = async (
     storeId: string,
-    changes: StoreChanges,
+    changes: StoreChanges
   ) => {
     const store = stores.find((item) => item.id === storeId);
     if (!store) return;
@@ -278,7 +413,7 @@ function SuperAdminDashboard() {
       .join(" and ");
 
     const confirmed = window.confirm(
-      `Are you sure you want to update "${store.name}" ${changeDescription}?`,
+      `Are you sure you want to update "${store.name}" ${changeDescription}?`
     );
 
     if (!confirmed) return;
@@ -294,7 +429,7 @@ function SuperAdminDashboard() {
           p_store_id: storeId,
           p_status: changes.status ?? null,
           p_plan: changes.plan ?? null,
-        },
+        }
       );
 
       if (updateError) throw updateError;
@@ -303,13 +438,131 @@ function SuperAdminDashboard() {
       await loadDashboard(true);
     } catch (err) {
       console.error("Store update error:", err);
+
       setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to update this store.",
+        err instanceof Error ? err.message : "Unable to update this store."
       );
     } finally {
       setUpdatingStoreId(null);
+    }
+  };
+
+  const updateReport = async (
+    report: ReportRecord,
+    status: ReportStatus
+  ) => {
+    if (!adminId) {
+      setError("Unable to identify the current administrator.");
+      return;
+    }
+
+    const actionLabels: Record<ReportStatus, string> = {
+      pending: "return to Pending",
+      reviewing: "mark as Reviewing",
+      resolved: "mark as Resolved",
+      dismissed: "dismiss",
+    };
+
+    const confirmed = window.confirm(
+      `Are you sure you want to ${actionLabels[status]} this report?`
+    );
+
+    if (!confirmed) return;
+
+    setUpdatingReportId(report.id);
+    setError("");
+    setSuccess("");
+
+    try {
+      const reviewedAt = new Date().toISOString();
+      const notes = (reportNotes[report.id] || "").trim() || null;
+
+      const { error: updateError } = await supabase
+        .from("reports")
+        .update({
+          status,
+          admin_notes: notes,
+          reviewed_by: adminId,
+          reviewed_at: reviewedAt,
+        })
+        .eq("id", report.id);
+
+      if (updateError) throw updateError;
+
+      setReports((previous) =>
+        previous.map((item) =>
+          item.id === report.id
+            ? {
+                ...item,
+                status,
+                admin_notes: notes,
+                reviewed_by: adminId,
+                reviewed_at: reviewedAt,
+              }
+            : item
+        )
+      );
+
+      setSuccess(`Report successfully updated to ${status}.`);
+    } catch (err) {
+      console.error("Report update error:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to update this report."
+      );
+    } finally {
+      setUpdatingReportId(null);
+    }
+  };
+
+  const saveReportNotes = async (report: ReportRecord) => {
+    if (!adminId) return;
+
+    setUpdatingReportId(report.id);
+    setError("");
+    setSuccess("");
+
+    try {
+      const reviewedAt = new Date().toISOString();
+      const notes = (reportNotes[report.id] || "").trim() || null;
+
+      const { error: updateError } = await supabase
+        .from("reports")
+        .update({
+          admin_notes: notes,
+          reviewed_by: adminId,
+          reviewed_at: reviewedAt,
+        })
+        .eq("id", report.id);
+
+      if (updateError) throw updateError;
+
+      setReports((previous) =>
+        previous.map((item) =>
+          item.id === report.id
+            ? {
+                ...item,
+                admin_notes: notes,
+                reviewed_by: adminId,
+                reviewed_at: reviewedAt,
+              }
+            : item
+        )
+      );
+
+      setSuccess("Admin notes saved successfully.");
+    } catch (err) {
+      console.error("Report notes error:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to save admin notes."
+      );
+    } finally {
+      setUpdatingReportId(null);
     }
   };
 
@@ -356,7 +609,6 @@ function SuperAdminDashboard() {
 
   return (
     <div className="min-h-screen bg-[#f7f8f6]">
-      {/* MOBILE OVERLAY */}
       {sidebarOpen && (
         <div
           className="fixed inset-0 bg-black/40 z-40 md:hidden"
@@ -364,7 +616,6 @@ function SuperAdminDashboard() {
         />
       )}
 
-      {/* SIDEBAR */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 w-[260px] bg-[#103d2b] text-white flex flex-col transition-transform duration-300 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
@@ -403,6 +654,7 @@ function SuperAdminDashboard() {
                 onClick={() => {
                   setSection(item.id);
                   setSearch("");
+                  setReportFilter("all");
                   setSidebarOpen(false);
                 }}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition ${
@@ -413,6 +665,13 @@ function SuperAdminDashboard() {
               >
                 <Icon size={19} />
                 <span>{item.label}</span>
+
+                {item.id === "reports" && pendingReports > 0 && (
+                  <span className="ml-auto min-w-5 h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+                    {pendingReports > 99 ? "99+" : pendingReports}
+                  </span>
+                )}
+
                 {active && (
                   <ChevronRight size={16} className="ml-auto" />
                 )}
@@ -447,7 +706,6 @@ function SuperAdminDashboard() {
         </div>
       </aside>
 
-      {/* MAIN CONTENT */}
       <div className="md:ml-[260px] min-h-screen">
         <header className="h-[76px] bg-white border-b border-gray-200 px-5 md:px-8 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
@@ -490,6 +748,7 @@ function SuperAdminDashboard() {
             <div className="mb-5 p-4 rounded-xl bg-green-50 text-green-700 border border-green-100 text-sm flex items-center gap-2">
               <Check size={17} />
               {success}
+
               <button
                 onClick={() => setSuccess("")}
                 className="ml-auto text-green-700"
@@ -507,44 +766,22 @@ function SuperAdminDashboard() {
                   Platform Overview
                 </h1>
                 <p className="text-sm text-gray-500 mt-1">
-                  Monitor MineYu owners, stores, and subscriptions.
+                  Monitor MineYu owners, stores, subscriptions, and reports.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <StatCard
-                  label="Total Owners"
-                  value={owners.length}
-                  icon={Users}
-                  color="green"
-                />
-                <StatCard
-                  label="Total Stores"
-                  value={stores.length}
-                  icon={Store}
-                  color="blue"
-                />
-                <StatCard
-                  label="Active Stores"
-                  value={activeStores}
-                  icon={CheckCircle2}
-                  color="emerald"
-                />
-                <StatCard
-                  label="Pro Subscriptions"
-                  value={proStores}
-                  icon={Crown}
-                  color="amber"
-                />
+                <StatCard label="Total Owners" value={owners.length} icon={Users} color="green" />
+                <StatCard label="Total Stores" value={stores.length} icon={Store} color="blue" />
+                <StatCard label="Active Stores" value={activeStores} icon={CheckCircle2} color="emerald" />
+                <StatCard label="Pending Reports" value={pendingReports} icon={Flag} color="amber" />
               </div>
 
               <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
                 <div className="xl:col-span-2 bg-white rounded-2xl border border-gray-200 p-5">
                   <div className="flex items-center justify-between mb-5">
                     <div>
-                      <h3 className="font-bold text-gray-900">
-                        Recent Store Owners
-                      </h3>
+                      <h3 className="font-bold text-gray-900">Recent Store Owners</h3>
                       <p className="text-xs text-gray-400 mt-1">
                         Owners with at least one store
                       </p>
@@ -563,22 +800,15 @@ function SuperAdminDashboard() {
                   ) : (
                     <div className="divide-y divide-gray-100">
                       {owners.slice(0, 5).map((owner) => (
-                        <div
-                          key={owner.id}
-                          className="py-3 flex items-center gap-3"
-                        >
-                          <Avatar
-                            name={owner.full_name || "Owner"}
-                            image={owner.avatar_url}
-                          />
+                        <div key={owner.id} className="py-3 flex items-center gap-3">
+                          <Avatar name={owner.full_name || "Owner"} image={owner.avatar_url} />
 
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-semibold text-gray-800 truncate">
                               {owner.full_name || "Unnamed Owner"}
                             </p>
                             <p className="text-xs text-gray-400">
-                              {owner.stores.length}{" "}
-                              {owner.stores.length === 1 ? "store" : "stores"}
+                              {owner.stores.length} {owner.stores.length === 1 ? "store" : "stores"}
                             </p>
                           </div>
 
@@ -592,26 +822,13 @@ function SuperAdminDashboard() {
                 </div>
 
                 <div className="bg-white rounded-2xl border border-gray-200 p-5">
-                  <h3 className="font-bold text-gray-900">
-                    Subscription Breakdown
-                  </h3>
+                  <h3 className="font-bold text-gray-900">Subscription Breakdown</h3>
                   <p className="text-xs text-gray-400 mt-1 mb-6">
                     Stores by current plan
                   </p>
 
-                  <PlanBar
-                    label="Pro"
-                    count={proStores}
-                    total={stores.length}
-                    color="bg-amber-500"
-                  />
-
-                  <PlanBar
-                    label="Starter"
-                    count={starterStores}
-                    total={stores.length}
-                    color="bg-green-700"
-                  />
+                  <PlanBar label="Pro" count={proStores} total={stores.length} color="bg-amber-500" />
+                  <PlanBar label="Starter" count={starterStores} total={stores.length} color="bg-green-700" />
 
                   <div className="border-t border-gray-100 mt-6 pt-5 space-y-3">
                     <SummaryRow label="Active" value={activeStores} />
@@ -622,9 +839,15 @@ function SuperAdminDashboard() {
               </div>
 
               <div className="bg-white rounded-2xl border border-gray-200 p-5">
-                <h3 className="font-bold text-gray-900 mb-4">
-                  Recent Stores
-                </h3>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="font-bold text-gray-900">Recent Stores</h3>
+                  <button
+                    onClick={() => setSection("stores")}
+                    className="text-sm font-semibold text-green-800 hover:underline"
+                  >
+                    View all
+                  </button>
+                </div>
 
                 <StoreTable
                   stores={stores.slice(0, 5)}
@@ -633,6 +856,31 @@ function SuperAdminDashboard() {
                   updatingStoreId={updatingStoreId}
                 />
               </div>
+
+              <div className="bg-white rounded-2xl border border-gray-200 p-5">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h3 className="font-bold text-gray-900">Report Overview</h3>
+                    <p className="text-xs text-gray-400 mt-1">
+                      Customer-submitted reports
+                    </p>
+                  </div>
+
+                  <button
+                    onClick={() => setSection("reports")}
+                    className="text-sm font-semibold text-green-800 hover:underline"
+                  >
+                    Manage reports
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <ReportCount label="Pending" value={pendingReports} />
+                  <ReportCount label="Reviewing" value={reviewingReports} />
+                  <ReportCount label="Resolved" value={resolvedReports} />
+                  <ReportCount label="Dismissed" value={dismissedReports} />
+                </div>
+              </div>
             </div>
           )}
 
@@ -640,26 +888,18 @@ function SuperAdminDashboard() {
           {section === "owners" && (
             <div className="space-y-5">
               <div>
-                <h1 className="text-2xl font-bold text-gray-900">
-                  Store Owners
-                </h1>
+                <h1 className="text-2xl font-bold text-gray-900">Store Owners</h1>
                 <p className="text-sm text-gray-500 mt-1">
                   View every owner and the stores registered under their account.
                 </p>
               </div>
 
-              <SearchBox
-                value={search}
-                onChange={setSearch}
-                placeholder="Search owner or store..."
-              />
+              <SearchBox value={search} onChange={setSearch} placeholder="Search owner or store..." />
 
               <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
                 <div className="p-4 border-b border-gray-100 flex justify-between">
                   <span className="font-semibold text-sm">All Owners</span>
-                  <span className="text-xs text-gray-400">
-                    {filteredOwners.length} owners
-                  </span>
+                  <span className="text-xs text-gray-400">{filteredOwners.length} owners</span>
                 </div>
 
                 {filteredOwners.length === 0 ? (
@@ -670,16 +910,11 @@ function SuperAdminDashboard() {
                       <div key={owner.id}>
                         <button
                           onClick={() =>
-                            setSelectedOwner(
-                              selectedOwner === owner.id ? null : owner.id,
-                            )
+                            setSelectedOwner(selectedOwner === owner.id ? null : owner.id)
                           }
                           className="w-full p-4 flex items-center gap-3 text-left hover:bg-gray-50"
                         >
-                          <Avatar
-                            name={owner.full_name || "Owner"}
-                            image={owner.avatar_url}
-                          />
+                          <Avatar name={owner.full_name || "Owner"} image={owner.avatar_url} />
 
                           <div className="flex-1 min-w-0">
                             <p className="font-semibold text-sm text-gray-900">
@@ -691,17 +926,13 @@ function SuperAdminDashboard() {
                           </div>
 
                           <div className="text-right mr-2">
-                            <p className="text-sm font-bold text-gray-800">
-                              {owner.stores.length}
-                            </p>
+                            <p className="text-sm font-bold text-gray-800">{owner.stores.length}</p>
                             <p className="text-[10px] text-gray-400">STORES</p>
                           </div>
 
                           <ChevronRight
                             size={18}
-                            className={`text-gray-400 transition ${
-                              selectedOwner === owner.id ? "rotate-90" : ""
-                            }`}
+                            className={`text-gray-400 transition ${selectedOwner === owner.id ? "rotate-90" : ""}`}
                           />
                         </button>
 
@@ -727,32 +958,18 @@ function SuperAdminDashboard() {
 
                             <div className="space-y-2">
                               {owner.stores.map((store) => (
-                                <div
-                                  key={store.id}
-                                  className="bg-white border border-gray-200 rounded-xl p-3 flex flex-wrap items-center gap-3"
-                                >
+                                <div key={store.id} className="bg-white border border-gray-200 rounded-xl p-3 flex flex-wrap items-center gap-3">
                                   {store.logo ? (
-                                    <img
-                                      src={store.logo}
-                                      alt=""
-                                      className="w-10 h-10 rounded-lg object-cover"
-                                    />
+                                    <img src={store.logo} alt="" className="w-10 h-10 rounded-lg object-cover" />
                                   ) : (
                                     <div className="w-10 h-10 rounded-lg bg-green-50 flex items-center justify-center">
-                                      <Store
-                                        size={18}
-                                        className="text-green-800"
-                                      />
+                                      <Store size={18} className="text-green-800" />
                                     </div>
                                   )}
 
                                   <div className="flex-1 min-w-0">
-                                    <p className="font-semibold text-sm text-gray-800">
-                                      {store.name}
-                                    </p>
-                                    <p className="text-xs text-gray-400">
-                                      /t/{store.slug}
-                                    </p>
+                                    <p className="font-semibold text-sm text-gray-800">{store.name}</p>
+                                    <p className="text-xs text-gray-400">/t/{store.slug}</p>
                                   </div>
 
                                   <StatusBadge status={store.plan} />
@@ -783,26 +1000,18 @@ function SuperAdminDashboard() {
           {section === "stores" && (
             <div className="space-y-5">
               <div>
-                <h1 className="text-2xl font-bold text-gray-900">
-                  All Stores
-                </h1>
+                <h1 className="text-2xl font-bold text-gray-900">All Stores</h1>
                 <p className="text-sm text-gray-500 mt-1">
                   Monitor and manage every store registered on MineYu.
                 </p>
               </div>
 
-              <SearchBox
-                value={search}
-                onChange={setSearch}
-                placeholder="Search store or owner..."
-              />
+              <SearchBox value={search} onChange={setSearch} placeholder="Search store or owner..." />
 
               <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
                 <div className="p-4 border-b border-gray-100 flex justify-between">
                   <span className="font-semibold text-sm">Store Directory</span>
-                  <span className="text-xs text-gray-400">
-                    {filteredStores.length} stores
-                  </span>
+                  <span className="text-xs text-gray-400">{filteredStores.length} stores</span>
                 </div>
 
                 <StoreTable
@@ -819,35 +1028,20 @@ function SuperAdminDashboard() {
           {section === "subscriptions" && (
             <div className="space-y-5">
               <div>
-                <h1 className="text-2xl font-bold text-gray-900">
-                  Subscriptions
-                </h1>
+                <h1 className="text-2xl font-bold text-gray-900">Subscriptions</h1>
                 <p className="text-sm text-gray-500 mt-1">
                   Review and manage each store's current MineYu plan.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <StatCard
-                  label="Starter Stores"
-                  value={starterStores}
-                  icon={Building2}
-                  color="green"
-                />
-
-                <StatCard
-                  label="Pro Stores"
-                  value={proStores}
-                  icon={Crown}
-                  color="amber"
-                />
+                <StatCard label="Starter Stores" value={starterStores} icon={Building2} color="green" />
+                <StatCard label="Pro Stores" value={proStores} icon={Crown} color="amber" />
               </div>
 
               <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
                 <div className="p-4 border-b border-gray-100">
-                  <h3 className="font-semibold text-sm">
-                    Subscription Directory
-                  </h3>
+                  <h3 className="font-semibold text-sm">Subscription Directory</h3>
                 </div>
 
                 <StoreTable
@@ -860,6 +1054,334 @@ function SuperAdminDashboard() {
               </div>
             </div>
           )}
+
+          {/* REPORTS */}
+          {section === "reports" && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="text-2xl font-bold text-gray-900">Customer Reports</h1>
+                <p className="text-sm text-gray-500 mt-1">
+                  Review reports submitted against MineYu stores and products.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                <ReportCount label="Pending" value={pendingReports} />
+                <ReportCount label="Reviewing" value={reviewingReports} />
+                <ReportCount label="Resolved" value={resolvedReports} />
+                <ReportCount label="Dismissed" value={dismissedReports} />
+              </div>
+
+              <div className="flex flex-col md:flex-row gap-3">
+                <div className="flex-1">
+                  <SearchBox
+                    value={search}
+                    onChange={setSearch}
+                    placeholder="Search store, product, reason, email, or description..."
+                  />
+                </div>
+
+                <div className="relative">
+                  <Filter
+                    size={16}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                  />
+
+                  <select
+                    value={reportFilter}
+                    onChange={(event) =>
+                      setReportFilter(event.target.value as "all" | ReportStatus)
+                    }
+                    className="w-full md:w-48 pl-9 pr-4 py-3 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:border-green-800"
+                  >
+                    <option value="all">All statuses</option>
+                    <option value="pending">Pending</option>
+                    <option value="reviewing">Reviewing</option>
+                    <option value="resolved">Resolved</option>
+                    <option value="dismissed">Dismissed</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <p className="text-sm text-gray-500">
+                  Showing <strong className="text-gray-800">{filteredReports.length}</strong> reports
+                </p>
+
+                <button
+                  onClick={() => {
+                    setSearch("");
+                    setReportFilter("all");
+                  }}
+                  className="text-xs font-semibold text-green-800 hover:underline"
+                >
+                  Reset filters
+                </button>
+              </div>
+
+              {filteredReports.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-gray-200">
+                  <EmptyState message={reports.length === 0 ? "No customer reports have been submitted yet." : "No reports match your filters."} />
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {filteredReports.map((report) => {
+                    const store = stores.find(
+                      (item) => item.id === report.store_id
+                    );
+
+                    const product = report.product_id
+                      ? products.find(
+                          (item) => item.id === report.product_id
+                        )
+                      : undefined;
+
+                    const updating = updatingReportId === report.id;
+
+                    return (
+                      <div
+                        key={report.id}
+                        className="bg-white border border-gray-200 rounded-2xl overflow-hidden"
+                      >
+                        <div className="p-5">
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                            <div className="flex items-start gap-3 min-w-0">
+                              <div className="w-11 h-11 shrink-0 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                                <Flag size={20} />
+                              </div>
+
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h3 className="font-bold text-gray-900 capitalize">
+                                    {report.target_type} report
+                                  </h3>
+                                  <StatusBadge status={report.status} />
+                                </div>
+
+                                <p className="text-sm text-gray-500 mt-1">
+                                  {report.reason.replace(/_/g, " ")}
+                                </p>
+
+                                <p className="text-xs text-gray-400 mt-1">
+                                  Submitted {formatDateTime(report.created_at)}
+                                </p>
+                              </div>
+                            </div>
+
+                            <span className="text-[10px] text-gray-400 font-mono">
+                              ID: {report.id.slice(0, 8)}
+                            </span>
+                          </div>
+
+                          <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="rounded-xl bg-gray-50 p-3">
+                              <p className="text-[10px] uppercase tracking-wider font-bold text-gray-400">
+                                Reported Store
+                              </p>
+
+                              <p className="text-sm font-semibold text-gray-800 mt-1">
+                                {store?.name || "Store information unavailable"}
+                              </p>
+
+                              {store && (
+                                <a
+                                  href={`/t/${store.slug}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-xs text-green-800 font-semibold mt-2 hover:underline"
+                                >
+                                  View store <ExternalLink size={12} />
+                                </a>
+                              )}
+
+                              <p className="text-[10px] text-gray-400 mt-1 font-mono break-all">
+                                {report.store_id}
+                              </p>
+                            </div>
+
+                            <div className="rounded-xl bg-gray-50 p-3">
+                              <p className="text-[10px] uppercase tracking-wider font-bold text-gray-400">
+                                Reported Target
+                              </p>
+
+                              {report.target_type === "product" ? (
+                                <>
+                                  <p className="text-sm font-semibold text-gray-800 mt-1">
+                                    {product?.name || "Product information unavailable"}
+                                  </p>
+
+                                  <p className="text-xs text-gray-500 mt-1">
+                                    Product
+                                  </p>
+
+                                  <p className="text-[10px] text-gray-400 mt-2 font-mono break-all">
+                                    {report.product_id || "Product ID unavailable"}
+                                  </p>
+                                </>
+                              ) : (
+                                <>
+                                  <p className="text-sm font-semibold text-gray-800 mt-1">
+                                    Entire store
+                                  </p>
+
+                                  <p className="text-xs text-gray-500 mt-1">
+                                    Store report
+                                  </p>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="mt-4">
+                            <p className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">
+                              Customer's Description
+                            </p>
+
+                            <div className="rounded-xl border border-gray-100 bg-gray-50 p-4">
+                              <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap break-words">
+                                {report.description}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                            <div className="flex-1 min-w-0">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                                Reporter Email
+                              </p>
+                              <p className="text-sm text-gray-700 mt-1 break-all">
+                                {report.reporter_email || "Not provided"}
+                              </p>
+                            </div>
+
+                            <div className="flex-1 min-w-0">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                                Reporter Account
+                              </p>
+                              <p className="text-xs text-gray-500 mt-1 font-mono break-all">
+                                {report.reporter_id || "Anonymous"}
+                              </p>
+                            </div>
+                          </div>
+
+                          {report.evidence_url && (
+                            <div className="mt-4">
+                              <p className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">
+                                Evidence
+                              </p>
+
+                              <p className="text-xs text-gray-500">
+                                Evidence is attached to this report. Private evidence access is not enabled in this dashboard yet.
+                              </p>
+                            </div>
+                          )}
+
+                          <div className="mt-5 border-t border-gray-100 pt-5">
+                            <label className="text-xs font-bold uppercase tracking-wider text-gray-400">
+                              Internal Admin Notes
+                            </label>
+
+                            <textarea
+                              value={reportNotes[report.id] ?? report.admin_notes ?? ""}
+                              onChange={(event) =>
+                                setReportNotes((previous) => ({
+                                  ...previous,
+                                  [report.id]: event.target.value,
+                                }))
+                              }
+                              rows={3}
+                              maxLength={3000}
+                              placeholder="Write internal moderation notes..."
+                              className="mt-2 w-full resize-y rounded-xl border border-gray-200 px-3 py-3 text-sm outline-none focus:border-green-700"
+                            />
+
+                            <div className="flex justify-end mt-2">
+                              <button
+                                type="button"
+                                onClick={() => saveReportNotes(report)}
+                                disabled={updating}
+                                className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                              >
+                                {updating ? (
+                                  <Loader2 size={14} className="animate-spin" />
+                                ) : (
+                                  <Save size={14} />
+                                )}
+                                Save Notes
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="mt-5 border-t border-gray-100 pt-5">
+                            <p className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">
+                              Moderation Actions
+                            </p>
+
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                onClick={() => updateReport(report, "reviewing")}
+                                disabled={updating || report.status === "reviewing"}
+                                className="inline-flex items-center gap-2 rounded-xl bg-blue-50 border border-blue-100 px-3 py-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-40"
+                              >
+                                <Eye size={14} />
+                                Mark Reviewing
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => updateReport(report, "resolved")}
+                                disabled={updating || report.status === "resolved"}
+                                className="inline-flex items-center gap-2 rounded-xl bg-green-50 border border-green-100 px-3 py-2.5 text-xs font-semibold text-green-700 hover:bg-green-100 disabled:opacity-40"
+                              >
+                                <CheckCircle2 size={14} />
+                                Resolve
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => updateReport(report, "dismissed")}
+                                disabled={updating || report.status === "dismissed"}
+                                className="inline-flex items-center gap-2 rounded-xl bg-gray-100 border border-gray-200 px-3 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-200 disabled:opacity-40"
+                              >
+                                <X size={14} />
+                                Dismiss
+                              </button>
+
+                              {report.status !== "pending" && (
+                                <button
+                                  type="button"
+                                  onClick={() => updateReport(report, "pending")}
+                                  disabled={updating}
+                                  className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-700 hover:bg-amber-100 disabled:opacity-40"
+                                >
+                                  <Clock size={14} />
+                                  Return to Pending
+                                </button>
+                              )}
+
+                              {updating && (
+                                <span className="inline-flex items-center gap-2 text-xs text-gray-500">
+                                  <Loader2 size={14} className="animate-spin" />
+                                  Saving...
+                                </span>
+                              )}
+                            </div>
+
+                            {report.reviewed_at && (
+                              <p className="text-[11px] text-gray-400 mt-3">
+                                Last reviewed: {formatDateTime(report.reviewed_at)}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </main>
       </div>
     </div>
@@ -867,6 +1389,17 @@ function SuperAdminDashboard() {
 }
 
 /* REUSABLE COMPONENTS */
+
+function ReportCount({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="bg-white rounded-2xl border border-gray-200 p-4">
+      <p className="text-xs text-gray-500">{label}</p>
+      <p className="text-2xl font-black text-gray-900 mt-2">
+        {value.toLocaleString()}
+      </p>
+    </div>
+  );
+}
 
 function StatCard({
   label,
@@ -890,9 +1423,7 @@ function StatCard({
     <div className="bg-white rounded-2xl border border-gray-200 p-5">
       <div className="flex items-center justify-between">
         <p className="text-sm text-gray-500">{label}</p>
-        <div
-          className={`w-10 h-10 rounded-xl flex items-center justify-center ${colors[color]}`}
-        >
+        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${colors[color]}`}>
           <Icon size={20} />
         </div>
       </div>
@@ -939,6 +1470,7 @@ function SearchBox({
         size={18}
         className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
       />
+
       <input
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -1042,7 +1574,7 @@ function StoreTable({
         <tbody className="divide-y divide-gray-100">
           {stores.map((store) => {
             const owner = profiles.find(
-              (profile) => profile.id === store.owner_id,
+              (profile) => profile.id === store.owner_id
             );
 
             const updating = updatingStoreId === store.id;
@@ -1108,7 +1640,6 @@ function StoreTable({
                   </a>
                 </td>
 
-                {/* STORE MANAGEMENT CONTROLS */}
                 <td className="px-5 py-4">
                   <div className="flex flex-col gap-2 min-w-[140px]">
                     <label className="text-[10px] uppercase tracking-wider text-gray-400 font-bold">

@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 import { getStoreBySlug } from "./helper/GetStoreBySlug";
 import { supabase } from "./lib/supabase";
 import StoreHero from "./StoreHero";
+import ReportModal from "./components/reports/ReportModal";
 
 import type {
   Store,
@@ -56,12 +57,36 @@ function StorePage() {
   const [orderNote, setOrderNote] = useState("");
   const [sendError, setSendError] = useState("");
   const [orderConfirmation, setOrderConfirmation] = useState<{
-  orderNumber: number | string;
-  trackingUrl: string;
-  trackingToken?: string;
-  paymentError?: string;
-} | null>(null);
+    orderNumber: number | string;
+    trackingUrl: string;
+    trackingToken?: string;
+    paymentError?: string;
+  } | null>(null);
   const [copiedTrackingLink, setCopiedTrackingLink] = useState(false);
+
+  const [isReportOpen, setIsReportOpen] = useState(false);
+  const [reportTarget, setReportTarget] = useState<{
+    type: "store" | "product";
+    productId?: string;
+    name: string;
+  } | null>(null);
+
+  const openStoreReport = () => {
+    setReportTarget({
+      type: "store",
+      name: store?.name || "this store",
+    });
+    setIsReportOpen(true);
+  };
+
+  const openProductReport = (product: Product) => {
+    setReportTarget({
+      type: "product",
+      productId: product.id,
+      name: product.name,
+    });
+    setIsReportOpen(true);
+  };
 
   // ============================================
   // LOAD STORE FROM SUPABASE
@@ -391,225 +416,215 @@ function StorePage() {
     setCheckoutStep((previous) => Math.max(previous - 1, 1));
   };
 
-
-
   const startPayMongoCheckout = async (trackingToken: string) => {
-  const { data, error } = await supabase.functions.invoke(
-    "create-paymongo-checkout",
-    {
-      body: {
-        tracking_token: trackingToken,
-      },
-    }
-  );
-
-  if (error) {
-  let errorMessage = error.message;
-
-  try {
-    const response = await error.context.json();
-    console.error("PayMongo checkout response:", response);
-
-    errorMessage =
-      response.error ||
-      response.message ||
-      errorMessage;
-  } catch {
-    console.error("Could not read Edge Function error response.");
-  }
-
-  throw new Error(errorMessage);
-}
-
-  if (!data?.checkout_url) {
-    throw new Error(
-      data?.error || "PayMongo did not return a checkout URL."
+    const { data, error } = await supabase.functions.invoke(
+      "create-paymongo-checkout",
+      {
+        body: {
+          tracking_token: trackingToken,
+        },
+      }
     );
-  }
 
-  window.location.assign(data.checkout_url);
-};
+    if (error) {
+      let errorMessage = error.message;
+
+      try {
+        const response = await error.context.json();
+        console.error("PayMongo checkout response:", response);
+
+        errorMessage = response.error || response.message || errorMessage;
+      } catch {
+        console.error("Could not read Edge Function error response.");
+      }
+
+      throw new Error(errorMessage);
+    }
+
+    if (!data?.checkout_url) {
+      throw new Error(
+        data?.error || "PayMongo did not return a checkout URL."
+      );
+    }
+
+    window.location.assign(data.checkout_url);
+  };
 
   // ============================================
   // SEND ORDER
   // ============================================
 
   const handleSendOrder = async () => {
-  if (!store || cart.length === 0 || isSubmitting) return;
+    if (!store || cart.length === 0 || isSubmitting) return;
 
-  if (!customerName.trim()) {
-    setSendError("Please enter your name.");
-    setCheckoutStep(2);
-    return;
-  }
-
-  if (deliveryMethod !== "pickup" && !deliveryAddress.trim()) {
-    setSendError("Please enter your complete delivery address.");
-    setCheckoutStep(3);
-    return;
-  }
-
-  if (!store.deliveryMethods.includes(deliveryMethod)) {
-    setSendError("Please select a valid delivery method.");
-    setCheckoutStep(3);
-    return;
-  }
-
-  if (!store.payments.some((payment) => payment.method === paymentMethod)) {
-    setSendError("Please select a valid payment method.");
-    setCheckoutStep(4);
-    return;
-  }
-
-  const hasInvalidStock = cart.some((item) => {
-    if (item.product.stock === undefined || item.product.stock === null) {
-      return false;
+    if (!customerName.trim()) {
+      setSendError("Please enter your name.");
+      setCheckoutStep(2);
+      return;
     }
 
-    return getProductQuantity(item.product.id) > item.product.stock;
-  });
+    if (deliveryMethod !== "pickup" && !deliveryAddress.trim()) {
+      setSendError("Please enter your complete delivery address.");
+      setCheckoutStep(3);
+      return;
+    }
 
-  if (hasInvalidStock) {
-    setSendError("Some items exceed the available stock.");
-    setCheckoutStep(1);
-    return;
-  }
+    if (!store.deliveryMethods.includes(deliveryMethod)) {
+      setSendError("Please select a valid delivery method.");
+      setCheckoutStep(3);
+      return;
+    }
 
-  setIsSubmitting(true);
-  setSendError("");
+    if (!store.payments.some((payment) => payment.method === paymentMethod)) {
+      setSendError("Please select a valid payment method.");
+      setCheckoutStep(4);
+      return;
+    }
 
-  try {
-    const { data, error } = await supabase.rpc(
-      "create_store_order_with_tracking",
-      {
-        p_store_id: store.id,
-        p_customer_name: customerName.trim(),
-        p_customer_phone: customerPhone.trim() || null,
-        p_delivery_method: deliveryMethod,
-        p_delivery_address:
-          deliveryMethod === "pickup" ? null : deliveryAddress.trim(),
-        p_payment_method: paymentMethod,
-        p_subtotal: subtotal,
-        p_delivery_fee: deliveryFee,
-        p_total: grandTotal,
-        p_notes: orderNote.trim() || null,
-        p_items: cart.map((item) => {
-          const unitPrice = item.size?.price ?? item.product.price;
-
-          return {
-            product_id: item.product.id,
-            product_name: item.product.name,
-            size_name: item.size?.sizeName ?? null,
-            quantity: item.quantity,
-            unit_price: unitPrice,
-            subtotal: unitPrice * item.quantity,
-            item_note: item.note?.trim() || null,
-          };
-        }),
+    const hasInvalidStock = cart.some((item) => {
+      if (item.product.stock === undefined || item.product.stock === null) {
+        return false;
       }
-    );
 
-    console.log("ORDER RPC DATA:", data);
-    console.log("ORDER RPC ERROR:", error);
-
-    if (error) {
-      throw error;
-    }
-
-    const savedOrder = Array.isArray(data) ? data[0] : data;
-
-    if (
-      !savedOrder?.id ||
-      savedOrder.order_number == null ||
-      typeof savedOrder.tracking_token !== "string" ||
-      !savedOrder.tracking_token
-    ) {
-      throw new Error(
-        "The order was saved, but its tracking link could not be created. Please contact the store."
-      );
-    }
-
-    const trackingUrl = `${window.location.origin}/track/${encodeURIComponent(
-      savedOrder.tracking_token
-    )}`;
-
-    // Clear the cart after the order has been saved.
-    setCart([]);
-    setIsCartOpen(false);
-    setCheckoutStep(1);
-    setSendError("");
-    setCopiedTrackingLink(false);
-
-    // Start PayMongo checkout for GCash orders.
-    if (paymentMethod.toLowerCase() === "gcash") {
-      try {
-        await startPayMongoCheckout(savedOrder.tracking_token);
-
-        // The browser redirects to PayMongo.
-        return;
-      } catch (paymentError) {
-        console.error(
-          "Failed to initialize PayMongo checkout:",
-          paymentError
-        );
-
-        setOrderConfirmation({
-          orderNumber: savedOrder.order_number,
-          trackingUrl,
-          trackingToken: savedOrder.tracking_token,
-          paymentError:
-            paymentError instanceof Error
-              ? paymentError.message
-              : "Unable to start GCash payment.",
-        });
-
-        return;
-      }
-    }
-
-    // Other payment methods use the regular confirmation.
-    setOrderConfirmation({
-      orderNumber: savedOrder.order_number,
-      trackingUrl,
+      return getProductQuantity(item.product.id) > item.product.stock;
     });
-  } catch (error) {
-    console.error("Order submission error:", error);
 
-    setSendError(
-      error instanceof Error
-        ? error.message
-        : "Something went wrong while saving your order. Please try again."
-    );
-  } finally {
-    setIsSubmitting(false);
-  }
-};
+    if (hasInvalidStock) {
+      setSendError("Some items exceed the available stock.");
+      setCheckoutStep(1);
+      return;
+    }
 
-const handleRetryPayMongo = async () => {
-  if (!orderConfirmation?.trackingToken || isSubmitting) return;
+    setIsSubmitting(true);
+    setSendError("");
 
-  setIsSubmitting(true);
+    try {
+      const { data, error } = await supabase.rpc(
+        "create_store_order_with_tracking",
+        {
+          p_store_id: store.id,
+          p_customer_name: customerName.trim(),
+          p_customer_phone: customerPhone.trim() || null,
+          p_delivery_method: deliveryMethod,
+          p_delivery_address:
+            deliveryMethod === "pickup" ? null : deliveryAddress.trim(),
+          p_payment_method: paymentMethod,
+          p_subtotal: subtotal,
+          p_delivery_fee: deliveryFee,
+          p_total: grandTotal,
+          p_notes: orderNote.trim() || null,
+          p_items: cart.map((item) => {
+            const unitPrice = item.size?.price ?? item.product.price;
 
-  try {
-    await startPayMongoCheckout(orderConfirmation.trackingToken);
-  } catch (error) {
-    console.error("PayMongo retry error:", error);
+            return {
+              product_id: item.product.id,
+              product_name: item.product.name,
+              size_name: item.size?.sizeName ?? null,
+              quantity: item.quantity,
+              unit_price: unitPrice,
+              subtotal: unitPrice * item.quantity,
+              item_note: item.note?.trim() || null,
+            };
+          }),
+        }
+      );
 
-    setOrderConfirmation((previous) =>
-      previous
-        ? {
-            ...previous,
+      console.log("ORDER RPC DATA:", data);
+      console.log("ORDER RPC ERROR:", error);
+
+      if (error) {
+        throw error;
+      }
+
+      const savedOrder = Array.isArray(data) ? data[0] : data;
+
+      if (
+        !savedOrder?.id ||
+        savedOrder.order_number == null ||
+        typeof savedOrder.tracking_token !== "string" ||
+        !savedOrder.tracking_token
+      ) {
+        throw new Error(
+          "The order was saved, but its tracking link could not be created. Please contact the store."
+        );
+      }
+
+      const trackingUrl = `${window.location.origin}/track/${encodeURIComponent(
+        savedOrder.tracking_token
+      )}`;
+
+      setCart([]);
+      setIsCartOpen(false);
+      setCheckoutStep(1);
+      setSendError("");
+      setCopiedTrackingLink(false);
+
+      if (paymentMethod.toLowerCase() === "gcash") {
+        try {
+          await startPayMongoCheckout(savedOrder.tracking_token);
+          return;
+        } catch (paymentError) {
+          console.error(
+            "Failed to initialize PayMongo checkout:",
+            paymentError
+          );
+
+          setOrderConfirmation({
+            orderNumber: savedOrder.order_number,
+            trackingUrl,
+            trackingToken: savedOrder.tracking_token,
             paymentError:
-              error instanceof Error
-                ? error.message
-                : "Unable to restart GCash payment.",
-          }
-        : previous
-    );
-  } finally {
-    setIsSubmitting(false);
-  }
-};
+              paymentError instanceof Error
+                ? paymentError.message
+                : "Unable to start GCash payment.",
+          });
+
+          return;
+        }
+      }
+
+      setOrderConfirmation({
+        orderNumber: savedOrder.order_number,
+        trackingUrl,
+      });
+    } catch (error) {
+      console.error("Order submission error:", error);
+
+      setSendError(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong while saving your order. Please try again."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleRetryPayMongo = async () => {
+    if (!orderConfirmation?.trackingToken || isSubmitting) return;
+
+    setIsSubmitting(true);
+
+    try {
+      await startPayMongoCheckout(orderConfirmation.trackingToken);
+    } catch (error) {
+      console.error("PayMongo retry error:", error);
+
+      setOrderConfirmation((previous) =>
+        previous
+          ? {
+              ...previous,
+              paymentError:
+                error instanceof Error
+                  ? error.message
+                  : "Unable to restart GCash payment.",
+            }
+          : previous
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   // ============================================
   // LOADING
@@ -629,19 +644,19 @@ const handleRetryPayMongo = async () => {
   }
 
   if (store && store.status === "suspended") {
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 p-5">
-      <div className="text-center max-w-md">
-        <h1 className="text-2xl font-bold text-gray-900">
-          Store Temporarily Unavailable
-        </h1>
-        <p className="text-gray-500 mt-2">
-          This store is currently unavailable. Please check again later.
-        </p>
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-gray-50 p-5">
+        <div className="max-w-md text-center">
+          <h1 className="text-2xl font-bold text-gray-900">
+            Store Temporarily Unavailable
+          </h1>
+          <p className="mt-2 text-gray-500">
+            This store is currently unavailable. Please check again later.
+          </p>
+        </div>
       </div>
-    </div>
-  );
-}
+    );
+  }
 
   // ============================================
   // ERROR / 404
@@ -713,6 +728,10 @@ const handleRetryPayMongo = async () => {
         optionIdle:
           "border-white/10 bg-white/[0.05] text-white/80 hover:bg-white/10",
         surfaceSoft: "border-white/10 bg-white/[0.05]",
+        reportStoreBtn:
+          "border-white/10 bg-white/[0.03] text-white/55 hover:border-rose-400/35 hover:bg-rose-500/10 hover:text-rose-300",
+        reportProductBtn:
+          "text-white/40 hover:bg-rose-500/10 hover:text-rose-300",
       }
     : {
         root: "bg-[#faf9f6] text-stone-900 selection:bg-stone-900 selection:text-white",
@@ -740,6 +759,10 @@ const handleRetryPayMongo = async () => {
         optionIdle:
           "border-stone-200 bg-white/80 text-stone-700 hover:bg-stone-100",
         surfaceSoft: "border-stone-200/80 bg-stone-50/90",
+        reportStoreBtn:
+          "border-stone-200/80 bg-stone-50/80 text-stone-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600",
+        reportProductBtn:
+          "text-stone-400 hover:bg-rose-50 hover:text-rose-600",
       };
 
   // ============================================
@@ -780,7 +803,6 @@ const handleRetryPayMongo = async () => {
       {/* FOREGROUND CONTENT */}
       <div className="relative z-10">
         {/* GLASS HEADER */}
-                {/* GLASS HEADER */}
         <header
           className={`sticky top-0 z-30 border-b backdrop-blur-2xl transition-colors duration-300 ${t.header}`}
         >
@@ -818,7 +840,7 @@ const handleRetryPayMongo = async () => {
             </button>
 
             {/* DESKTOP / TABLET SEARCH BESIDE LOGO */}
-            <div className="relative hidden min-w-0 flex-1 max-w-sm md:block">
+            <div className="relative hidden min-w-0 max-w-sm flex-1 md:block">
               <input
                 type="text"
                 value={searchQuery}
@@ -1034,11 +1056,28 @@ const handleRetryPayMongo = async () => {
                   ))}
                 </div>
               </div>
+
+              <div
+                className={`mt-1 flex flex-col items-center justify-between gap-2 border-t pt-3.5 sm:col-span-2 sm:flex-row ${t.divider}`}
+              >
+                <span className={`text-[11px] ${t.subtle}`}>
+                  Notice an issue with this listing?
+                </span>
+
+                <button
+                  type="button"
+                  onClick={openStoreReport}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-medium transition ${t.reportStoreBtn}`}
+                >
+                  <span aria-hidden="true">⚑</span>
+                  Report store
+                </button>
+              </div>
             </div>
           )}
         </header>
 
-                {/* STORE COVER BANNER */}
+        {/* STORE COVER BANNER */}
         {store.coverImage && (
           <section className="mx-auto max-w-5xl px-4 pt-4 sm:px-6 sm:pt-5">
             <div
@@ -1079,8 +1118,6 @@ const handleRetryPayMongo = async () => {
             </div>
           </section>
         )}
-
-
 
         {/* PROMOTIONS (SECONDARY COLOR: OFFER TAG & VOUCHER CHIP) */}
         {activePromos.length > 0 && (
@@ -1138,8 +1175,6 @@ const handleRetryPayMongo = async () => {
           className={`sticky top-[65px] z-20 border-y backdrop-blur-2xl transition-colors duration-300 sm:top-[69px] ${t.header}`}
         >
           <div className="mx-auto max-w-5xl space-y-3 px-4 py-3.5 sm:px-6">
-           
-
             <div className="flex items-center justify-start gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:justify-center">
               <button
                 type="button"
@@ -1206,149 +1241,170 @@ const handleRetryPayMongo = async () => {
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:gap-5">
-  {filteredProducts.map((product) => {
-    const qty = getProductQuantity(product.id);
-    const isSoldOut =
-      product.status === "soldout" || product.stock === 0;
-    const hasSizes = Boolean(product.size?.length);
+              {filteredProducts.map((product) => {
+                const qty = getProductQuantity(product.id);
+                const isSoldOut =
+                  product.status === "soldout" || product.stock === 0;
+                const hasSizes = Boolean(product.size?.length);
 
-    return (
-      <div
-        key={product.id}
-        onClick={() => openProductModal(product)}
-        className={`group flex h-full flex-col overflow-hidden rounded-2xl border p-2.5 shadow-lg backdrop-blur-xl transition duration-300 sm:p-3.5 ${t.card} ${
-          isSoldOut || isStoreClosed
-            ? "opacity-55"
-            : "cursor-pointer hover:-translate-y-0.5 hover:shadow-2xl active:scale-[0.99]"
-        }`}
-      >
-        {/* Responsive Image */}
-        <div
-          className={`relative aspect-square w-full shrink-0 overflow-hidden rounded-xl border sm:aspect-[4/3] ${t.cardMedia}`}
-        >
-          {product.image ? (
-            <img
-              src={product.image}
-              alt={product.name}
-              className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-            />
-          ) : (
-            <div
-              className={`flex h-full w-full items-center justify-center text-2xl sm:text-3xl ${t.subtle}`}
-            >
-              🛍️
-            </div>
-          )}
-
-          <div className="absolute left-1.5 top-1.5 flex flex-col gap-1">
-            {product.isBestSeller && !isSoldOut && (
-              <span
-                style={{ backgroundColor: secondaryColor }}
-                className="rounded px-1.5 py-0.5 text-[8px] font-extrabold text-white shadow-sm sm:text-[9px]"
-              >
-                BEST SELLER
-              </span>
-            )}
-
-            {product.isPromo && !isSoldOut && (
-              <span className="rounded bg-rose-500 px-1.5 py-0.5 text-[8px] font-extrabold text-white shadow-sm sm:text-[9px]">
-                PROMO
-              </span>
-            )}
-          </div>
-
-          {isSoldOut && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/65 backdrop-blur-[2px]">
-              <span className="rounded border border-white/15 bg-black/75 px-2 py-0.5 text-[10px] font-bold uppercase text-white sm:text-[11px]">
-                Sold Out
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Responsive Card Body */}
-        <div className="mt-2.5 flex min-w-0 flex-1 flex-col justify-between sm:mt-3">
-          <div>
-            <h3
-              className={`line-clamp-2 text-xs font-bold leading-snug tracking-tight sm:line-clamp-1 sm:text-sm md:text-base ${t.title}`}
-            >
-              {product.name}
-            </h3>
-
-            {product.description && (
-              <p
-                className={`mt-1 line-clamp-2 text-[10px] leading-relaxed sm:text-xs ${t.muted}`}
-              >
-                {product.description}
-              </p>
-            )}
-
-            {hasSizes && (
-              <p className={`mt-1 text-[9px] font-medium sm:text-[10px] ${t.subtle}`}>
-                {product.size?.length} sizes available
-              </p>
-            )}
-          </div>
-
-          <div className="mt-2.5 flex flex-col gap-2 sm:mt-3 sm:flex-row sm:items-end sm:justify-between">
-            <div className="min-w-0">
-              {hasSizes ? (
-                <span
-                  className={`block truncate text-xs font-extrabold tracking-tight sm:text-sm md:text-base ${t.title}`}
-                >
-                  ₱{Math.min(...product.size!.map((s) => s.price))}
-                  {" – "}₱
-                  {Math.max(...product.size!.map((s) => s.price))}
-                </span>
-              ) : (
-                <div className="flex flex-wrap items-baseline gap-x-1.5">
-                  <span
-                    className={`text-sm font-extrabold tracking-tight sm:text-base ${t.title}`}
+                return (
+                  <div
+                    key={product.id}
+                    onClick={() => openProductModal(product)}
+                    className={`group flex h-full flex-col overflow-hidden rounded-2xl border p-2.5 shadow-lg backdrop-blur-xl transition duration-300 sm:p-3.5 ${t.card} ${
+                      isSoldOut || isStoreClosed
+                        ? "opacity-55"
+                        : "cursor-pointer hover:-translate-y-0.5 hover:shadow-2xl active:scale-[0.99]"
+                    }`}
                   >
-                    ₱{product.price}
-                  </span>
+                    {/* Responsive Image */}
+                    <div
+                      className={`relative aspect-square w-full shrink-0 overflow-hidden rounded-xl border sm:aspect-[4/3] ${t.cardMedia}`}
+                    >
+                      {product.image ? (
+                        <img
+                          src={product.image}
+                          alt={product.name}
+                          className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div
+                          className={`flex h-full w-full items-center justify-center text-2xl sm:text-3xl ${t.subtle}`}
+                        >
+                          🛍️
+                        </div>
+                      )}
 
-                  {product.originalPrice &&
-                    product.originalPrice > product.price && (
-                      <span
-                        className={`text-[10px] line-through sm:text-xs ${t.subtle}`}
-                      >
-                        ₱{product.originalPrice}
-                      </span>
-                    )}
-                </div>
-              )}
+                      <div className="absolute left-1.5 top-1.5 flex flex-col gap-1">
+                        {product.isBestSeller && !isSoldOut && (
+                          <span
+                            style={{ backgroundColor: secondaryColor }}
+                            className="rounded px-1.5 py-0.5 text-[8px] font-extrabold text-white shadow-sm sm:text-[9px]"
+                          >
+                            BEST SELLER
+                          </span>
+                        )}
 
-              {qty > 0 && (
-                <p
-                  className="text-[10px] font-semibold"
-                  style={{ color: secondaryColor }}
-                >
-                  {qty} in cart
-                </p>
-              )}
+                        {product.isPromo && !isSoldOut && (
+                          <span className="rounded bg-rose-500 px-1.5 py-0.5 text-[8px] font-extrabold text-white shadow-sm sm:text-[9px]">
+                            PROMO
+                          </span>
+                        )}
+                      </div>
+
+                      {isSoldOut && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-black/65 backdrop-blur-[2px]">
+                          <span className="rounded border border-white/15 bg-black/75 px-2 py-0.5 text-[10px] font-bold uppercase text-white sm:text-[11px]">
+                            Sold Out
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Responsive Card Body */}
+                    <div className="mt-2.5 flex min-w-0 flex-1 flex-col justify-between sm:mt-3">
+                      <div>
+                        <h3
+                          className={`line-clamp-2 text-xs font-bold leading-snug tracking-tight sm:line-clamp-1 sm:text-sm md:text-base ${t.title}`}
+                        >
+                          {product.name}
+                        </h3>
+
+                        {product.description && (
+                          <p
+                            className={`mt-1 line-clamp-2 text-[10px] leading-relaxed sm:text-xs ${t.muted}`}
+                          >
+                            {product.description}
+                          </p>
+                        )}
+
+                        {hasSizes && (
+                          <p
+                            className={`mt-1 text-[9px] font-medium sm:text-[10px] ${t.subtle}`}
+                          >
+                            {product.size?.length} sizes available
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="mt-2.5 flex flex-col gap-2 sm:mt-3">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                          <div className="min-w-0">
+                            {hasSizes ? (
+                              <span
+                                className={`block truncate text-xs font-extrabold tracking-tight sm:text-sm md:text-base ${t.title}`}
+                              >
+                                ₱{Math.min(...product.size!.map((s) => s.price))}
+                                {" – "}₱
+                                {Math.max(...product.size!.map((s) => s.price))}
+                              </span>
+                            ) : (
+                              <div className="flex flex-wrap items-baseline gap-x-1.5">
+                                <span
+                                  className={`text-sm font-extrabold tracking-tight sm:text-base ${t.title}`}
+                                >
+                                  ₱{product.price}
+                                </span>
+
+                                {product.originalPrice &&
+                                  product.originalPrice > product.price && (
+                                    <span
+                                      className={`text-[10px] line-through sm:text-xs ${t.subtle}`}
+                                    >
+                                      ₱{product.originalPrice}
+                                    </span>
+                                  )}
+                              </div>
+                            )}
+
+                            {qty > 0 && (
+                              <p
+                                className="text-[10px] font-semibold"
+                                style={{ color: secondaryColor }}
+                              >
+                                {qty} in cart
+                              </p>
+                            )}
+                          </div>
+
+                          {!isSoldOut && !isStoreClosed && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openProductModal(product);
+                              }}
+                              style={{ backgroundColor: brandColor }}
+                              className="w-full shrink-0 rounded-xl border border-white/15 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-md transition hover:brightness-110 active:scale-95 sm:w-auto sm:px-3.5 sm:py-2"
+                            >
+                              {hasSizes ? "Choose" : "+ Add"}
+                            </button>
+                          )}
+                        </div>
+
+                        <div
+                          className={`flex justify-end border-t pt-2 ${t.divider}`}
+                        >
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openProductReport(product);
+                            }}
+                            aria-label={`Report ${product.name}`}
+                            title={`Report ${product.name}`}
+                            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition ${t.reportProductBtn}`}
+                          >
+                            <span aria-hidden="true">⚑</span>
+                            <span>Report</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-
-            {!isSoldOut && !isStoreClosed && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openProductModal(product);
-                }}
-                style={{ backgroundColor: brandColor }}
-                className="w-full shrink-0 rounded-xl border border-white/15 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-md transition hover:brightness-110 active:scale-95 sm:w-auto sm:px-3.5 sm:py-2"
-              >
-                {hasSizes ? "Choose" : "+ Add"}
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  })}
-</div>
-
           )}
         </main>
       </div>
@@ -1540,7 +1596,9 @@ const handleRetryPayMongo = async () => {
                     −
                   </button>
 
-                  <span className={`w-6 text-center text-sm font-bold ${t.title}`}>
+                  <span
+                    className={`w-6 text-center text-sm font-bold ${t.title}`}
+                  >
                     {selectedQuantity}
                   </span>
 
@@ -1725,7 +1783,9 @@ const handleRetryPayMongo = async () => {
                                   </p>
                                 )}
 
-                                <p className={`mt-1 text-xs font-semibold ${t.title}`}>
+                                <p
+                                  className={`mt-1 text-xs font-semibold ${t.title}`}
+                                >
                                   ₱{price * item.quantity}
                                 </p>
 
@@ -1844,7 +1904,9 @@ const handleRetryPayMongo = async () => {
                     />
                   </div>
 
-                  <div className={`rounded-xl border p-3 text-xs ${t.surfaceSoft} ${t.muted}`}>
+                  <div
+                    className={`rounded-xl border p-3 text-xs ${t.surfaceSoft} ${t.muted}`}
+                  >
                     Your information will be included in the order message sent
                     to the store.
                   </div>
@@ -1935,7 +1997,9 @@ const handleRetryPayMongo = async () => {
                     </div>
                   )}
 
-                  <div className={`flex justify-between rounded-xl border p-3 text-sm ${t.surfaceSoft}`}>
+                  <div
+                    className={`flex justify-between rounded-xl border p-3 text-sm ${t.surfaceSoft}`}
+                  >
                     <span className={t.muted}>Delivery Fee</span>
                     <span className={`font-bold ${t.title}`}>
                       {deliveryMethod === "pickup"
@@ -2140,7 +2204,9 @@ const handleRetryPayMongo = async () => {
                     })}
                   </div>
 
-                  <div className={`space-y-2 rounded-xl border p-4 ${t.surfaceSoft}`}>
+                  <div
+                    className={`space-y-2 rounded-xl border p-4 ${t.surfaceSoft}`}
+                  >
                     <h4 className={`mb-2 text-sm font-bold ${t.title}`}>
                       Customer Details
                     </h4>
@@ -2294,7 +2360,8 @@ const handleRetryPayMongo = async () => {
 
               {checkoutStep === 5 && (
                 <p className={`mt-3 text-center text-[10px] ${t.subtle}`}>
-                  Your order will be saved securely and a tracking link will be provided.
+                  Your order will be saved securely and a tracking link will be
+                  provided.
                 </p>
               )}
             </div>
@@ -2321,19 +2388,19 @@ const handleRetryPayMongo = async () => {
             </div>
 
             <h2
-  id="order-success-title"
-  className="mt-4 text-xl font-extrabold"
->
-  {orderConfirmation.paymentError
-    ? "Order saved — payment pending"
-    : "Order placed successfully!"}
-</h2>
+              id="order-success-title"
+              className="mt-4 text-xl font-extrabold"
+            >
+              {orderConfirmation.paymentError
+                ? "Order saved — payment pending"
+                : "Order placed successfully!"}
+            </h2>
 
-<p className="mt-2 text-sm text-white/65">
-  {orderConfirmation.paymentError
-    ? "Your order is saved, but GCash checkout could not be started. You can retry your payment below."
-    : "Your order has been saved. Keep your tracking link so you can check its status and payment updates."}
-</p>
+            <p className="mt-2 text-sm text-white/65">
+              {orderConfirmation.paymentError
+                ? "Your order is saved, but GCash checkout could not be started. You can retry your payment below."
+                : "Your order has been saved. Keep your tracking link so you can check its status and payment updates."}
+            </p>
 
             <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.06] p-4">
               <p className="text-[10px] font-semibold uppercase tracking-widest text-white/45">
@@ -2345,25 +2412,25 @@ const handleRetryPayMongo = async () => {
             </div>
 
             {orderConfirmation.paymentError && (
-  <div className="mt-4 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-left">
-    <p className="text-xs font-semibold text-amber-300">
-      GCash Payment Not Started
-    </p>
+              <div className="mt-4 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-left">
+                <p className="text-xs font-semibold text-amber-300">
+                  GCash Payment Not Started
+                </p>
 
-    <p className="mt-1 text-xs text-amber-100/80">
-      {orderConfirmation.paymentError}
-    </p>
+                <p className="mt-1 text-xs text-amber-100/80">
+                  {orderConfirmation.paymentError}
+                </p>
 
-    <button
-      type="button"
-      onClick={handleRetryPayMongo}
-      disabled={isSubmitting}
-      className="mt-3 w-full rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-bold text-stone-950 transition hover:bg-amber-400 disabled:opacity-50"
-    >
-      {isSubmitting ? "Starting Checkout..." : "Retry GCash Payment"}
-    </button>
-  </div>
-)}
+                <button
+                  type="button"
+                  onClick={handleRetryPayMongo}
+                  disabled={isSubmitting}
+                  className="mt-3 w-full rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-bold text-stone-950 transition hover:bg-amber-400 disabled:opacity-50"
+                >
+                  {isSubmitting ? "Starting Checkout..." : "Retry GCash Payment"}
+                </button>
+              </div>
+            )}
 
             <a
               href={orderConfirmation.trackingUrl}
@@ -2389,7 +2456,9 @@ const handleRetryPayMongo = async () => {
               }}
               className="mt-2 w-full rounded-xl border border-white/15 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/15"
             >
-              {copiedTrackingLink ? "✓ Tracking Link Copied" : "Copy Tracking Link"}
+              {copiedTrackingLink
+                ? "✓ Tracking Link Copied"
+                : "Copy Tracking Link"}
             </button>
 
             <button
@@ -2402,9 +2471,23 @@ const handleRetryPayMongo = async () => {
           </div>
         </div>
       )}
+
+      {isReportOpen && reportTarget && store && (
+        <ReportModal
+          isOpen={isReportOpen}
+          onClose={() => {
+            setIsReportOpen(false);
+            setReportTarget(null);
+          }}
+          targetType={reportTarget.type}
+          storeId={store.id}
+          productId={reportTarget.productId}
+          targetName={reportTarget.name}
+        />
+      )}
     </div>
   );
 }
 
 export default StorePage;
-  
+
