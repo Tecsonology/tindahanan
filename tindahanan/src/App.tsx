@@ -35,6 +35,7 @@ import SubscriptionSettingsPage from "./pages/SubscriptionSettingsPage";
 import AccountSettingsPage from "./pages/AccountSettingsPage";
 import SettingsPage from "./pages/SettingsPage";
 import StoreSettingsPage from "./pages/StoreSettingsPage";
+import MessengerSettingsPage from "./pages/MessengerSettingsPage";
 // SUPER ADMIN
 
 
@@ -91,6 +92,11 @@ function App() {
   element={<AccountSettingsPage />}
 />
 <Route path="store/settings" element={<StoreSettingsPage />} />
+
+            <Route
+  path="settings/messenger"
+  element={<MessengerSettingsPage />}
+/>
           </Route>
 
           {/* SUPER ADMIN DASHBOARD */}

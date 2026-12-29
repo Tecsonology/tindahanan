@@ -7,6 +7,7 @@ import {
   Store,
   Crown,
   Settings2,
+  MessageCircle
 } from "lucide-react";
 
 import { useDashboardStore } from "../components/dashboard/DashboardStoreContext";
@@ -39,6 +40,14 @@ export default function SettingsPage() {
         "Update your personal information, email address, and password.",
       icon: UserRound,
       href: "/dashboard/settings/account",
+      color: "bg-blue-100 text-blue-700",
+    },
+    {
+      title: "Messenger Integration",
+      description:
+        "Connect your Facebook Page and prepare to receive orders through Messenger.",
+      icon: MessageCircle,
+      href: "/dashboard/settings/messenger",
       color: "bg-blue-100 text-blue-700",
     },
   ];
