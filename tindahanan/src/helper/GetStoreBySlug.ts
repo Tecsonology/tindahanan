@@ -10,7 +10,8 @@ import type {
   StorePayment,
   DeliveryMethod,
   StoreStatus,
-  StoreIndustry
+  StoreIndustry,
+  StorePlan
 } from "../types";
 
 // ============================================
@@ -41,7 +42,7 @@ type DatabaseStore = {
   delivery_methods: DeliveryMethod[] | null;
   delivery_fee: number | null;
   delivery_note: string | null;
-  plan: string;
+  plan: StorePlan;
   created_at: string;
   updated_at: string;
   is_featured: boolean | null;

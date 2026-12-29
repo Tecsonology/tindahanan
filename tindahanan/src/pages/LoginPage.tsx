@@ -48,7 +48,7 @@ export default function LoginPage() {
       <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-zinc-900 p-7 shadow-2xl sm:p-9">
         {/* Logo */}
         <Link to="/" className="mb-8 inline-flex items-center gap-2">
-          <img src="/flat-logo.png" alt="" className="w-10 " />
+          <img src="/official-logo.webp" alt="" className="w-10 " />
           <span className="text-xl font-bold text-white">MineYu</span>
         </Link>
 

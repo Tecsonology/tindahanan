@@ -244,7 +244,8 @@ export type StoreStatus =
   | "closed"
   | "suspended";
 
-export type StorePlan = "free" | "pro" | "business";
+export type StorePlan = "free" | "starter" | "pro";
+
 
 export interface Store {
   id: ID;
@@ -252,7 +253,7 @@ export interface Store {
   name: string;
 
   // Industry identification
-  industry: StoreIndustry;
+  industry?: StoreIndustry;
 
   tagline?: string;
   description?: string;

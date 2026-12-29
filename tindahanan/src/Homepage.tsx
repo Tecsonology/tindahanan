@@ -102,7 +102,7 @@ function HomePage() {
         <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 sm:px-8">
           <Link to="/" className="flex items-center gap-3">
             <img
-              src="/flat-logo.png"
+              src="/official-logo.webp"
               alt="MineYu logo"
               className="h-10 w-10 object-contain"
             />

@@ -519,7 +519,7 @@ function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
 
             <div className="hidden text-left sm:block">
               <p className="max-w-[140px] truncate text-xs font-semibold text-gray-800">
-                {accountName}
+                {accountName.toLocaleUpperCase()}
               </p>
 
               <p className="max-w-[140px] truncate text-[10px] text-gray-400">
@@ -543,7 +543,7 @@ function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
                   {accountAvatar ? (
                     <img
                       src={accountAvatar}
-                      alt={accountName}
+                      alt={accountName.toLocaleUpperCase()}
                       className="h-10 w-10 shrink-0 rounded-full object-cover"
                     />
                   ) : (
@@ -554,7 +554,7 @@ function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
 
                   <div className="min-w-0">
                     <p className="truncate text-xs font-semibold text-gray-800">
-                      {accountName}
+                      {accountName.toLocaleUpperCase()}
                     </p>
 
                     <p className="truncate text-[10px] text-gray-400">

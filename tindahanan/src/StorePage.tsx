@@ -5,12 +5,12 @@ import React, {
   useCallback,
   useDeferredValue,
 } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { getStoreBySlug } from "./helper/GetStoreBySlug";
 import { supabase } from "./lib/supabase";
 import StoreHero from "./StoreHero";
 import ReportModal from "./components/reports/ReportModal";
-import { saveCustomerOrder } from "./helper/customerOrders";
+import { InfoIcon } from "lucide-react";
 
 import type {
   Store,
@@ -19,6 +19,7 @@ import type {
   DeliveryMethod,
   StorePayment,
   Sizes,
+  StoreIndustry,
 } from "./types";
 
 type ThemeTokens = {
@@ -46,6 +47,35 @@ type ThemeTokens = {
   reportProductBtn: string;
 };
 
+type CategoryBarItem = {
+  name: string;
+  icon?: string;
+  image?: string;
+  count: number;
+};
+
+type IndustryOptionLabels = {
+  singular: string;
+  plural: string;
+};
+
+const INDUSTRY_OPTION_LABELS: Record<StoreIndustry, IndustryOptionLabels> = {
+  food_beverage: { singular: "Variant", plural: "Variants" },
+  fashion_apparel: { singular: "Size", plural: "Sizes" },
+  beauty_personal_care: { singular: "Variant", plural: "Variants" },
+  health_wellness: { singular: "Pack option", plural: "Pack options" },
+  electronics_gadgets: { singular: "Option", plural: "Options" },
+  home_living: { singular: "Option", plural: "Options" },
+  grocery_convenience: { singular: "Pack size", plural: "Pack sizes" },
+  retail_general: { singular: "Option", plural: "Options" },
+  arts_crafts_gifts: { singular: "Option", plural: "Options" },
+  services: { singular: "Package", plural: "Packages" },
+  other: { singular: "Option", plural: "Options" },
+};
+
+const getIndustryOptionLabels = (industry?: StoreIndustry) =>
+  INDUSTRY_OPTION_LABELS[industry ?? "other"] ?? INDUSTRY_OPTION_LABELS.other;
+
 type ProductCardProps = {
   product: Product;
   qty: number;
@@ -53,6 +83,8 @@ type ProductCardProps = {
   brandColor: string;
   secondaryColor: string;
   theme: ThemeTokens;
+  optionLabel: string;
+  optionLabelPlural: string;
   onOpenProduct: (product: Product) => void;
   onReportProduct: (product: Product) => void;
 };
@@ -64,6 +96,7 @@ const ProductCard = React.memo(function ProductCard({
   brandColor,
   secondaryColor,
   theme: t,
+  optionLabelPlural,
   onOpenProduct,
   onReportProduct,
 }: ProductCardProps) {
@@ -154,7 +187,7 @@ const ProductCard = React.memo(function ProductCard({
       <div className="mt-2.5 flex min-w-0 flex-1 flex-col justify-between sm:mt-3">
         <div>
           <h3
-            className={`line-clamp-2 text-xs font-bold leading-snug tracking-tight sm:line-clamp-1 sm:text-sm md:text-base ${t.title}`}
+            className={`font-display line-clamp-2 text-xs font-bold leading-snug tracking-tight sm:line-clamp-1 sm:text-sm md:text-base ${t.title}`}
           >
             {product.name}
           </h3>
@@ -171,7 +204,7 @@ const ProductCard = React.memo(function ProductCard({
             <p
               className={`mt-1 text-[9px] font-medium sm:text-[10px] ${t.subtle}`}
             >
-              {product.size?.length} sizes available
+              {product.size?.length} {optionLabelPlural.toLowerCase()} available
             </p>
           )}
         </div>
@@ -181,14 +214,14 @@ const ProductCard = React.memo(function ProductCard({
             <div className="min-w-0">
               {hasSizes ? (
                 <span
-                  className={`block truncate text-xs font-extrabold tracking-tight sm:text-sm md:text-base ${t.title}`}
+                  className={`font-display tabular-nums block truncate text-xs font-extrabold tracking-tight sm:text-sm md:text-base ${t.title}`}
                 >
                   {priceLabel}
                 </span>
               ) : (
                 <div className="flex flex-wrap items-baseline gap-x-1.5">
                   <span
-                    className={`text-sm font-extrabold tracking-tight sm:text-base ${t.title}`}
+                    className={`font-display tabular-nums text-sm font-extrabold tracking-tight sm:text-base ${t.title}`}
                   >
                     ₱{product.price}
                   </span>
@@ -196,7 +229,7 @@ const ProductCard = React.memo(function ProductCard({
                   {product.originalPrice &&
                     product.originalPrice > product.price && (
                       <span
-                        className={`text-[10px] line-through sm:text-xs ${t.subtle}`}
+                        className={`tabular-nums text-[10px] line-through sm:text-xs ${t.subtle}`}
                       >
                         ₱{product.originalPrice}
                       </span>
@@ -248,6 +281,7 @@ function StorePage() {
   // ============================================
 
   const [activeCategory, setActiveCategory] = useState("All");
+  const [isCategoriesExpanded, setIsCategoriesExpanded] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -340,6 +374,7 @@ function StorePage() {
 
       setLoading(true);
       setHasEnteredMenu(false);
+      setIsCategoriesExpanded(false);
       setLoadError("");
 
       try {
@@ -384,6 +419,7 @@ function StorePage() {
   // HELPERS
   // ============================================
 
+  const optionLabels = getIndustryOptionLabels(store?.industry);
   const brandColor = store?.color || "#0d4d2e";
   const secondaryColor = store?.secondaryColor || "#d97706";
   const isStoreClosed = store?.status !== "active";
@@ -430,26 +466,49 @@ function StorePage() {
   // CATEGORIES
   // ============================================
 
-  const categories = useMemo(() => {
+  const categories = useMemo<CategoryBarItem[]>(() => {
     if (!store) return [];
+
+    const visibleProducts = store.products.filter(
+      (product) => product.status !== "hidden"
+    );
+
+    const countByCategory = new Map<string, number>();
+    for (const product of visibleProducts) {
+      countByCategory.set(
+        product.category,
+        (countByCategory.get(product.category) ?? 0) + 1
+      );
+    }
 
     if (store.categories?.length) {
       return store.categories
         .filter((category) => category.isActive !== false)
         .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99))
-        .map((category) => ({
-          name: category.name,
-          icon: category.icon,
-        }));
+        .map((category) => {
+          const catRecord = category as typeof category & {
+            image?: string;
+            imageUrl?: string;
+          };
+
+          return {
+            name: category.name,
+            icon: category.icon,
+            image: catRecord.image ?? catRecord.imageUrl,
+            count: countByCategory.get(category.name) ?? 0,
+          };
+        });
     }
 
     const uniqueNames = Array.from(
-      new Set(store.products.map((product) => product.category))
+      new Set(visibleProducts.map((product) => product.category))
     );
 
     return uniqueNames.map((name) => ({
       name,
       icon: undefined,
+      image: undefined,
+      count: countByCategory.get(name) ?? 0,
     }));
   }, [store]);
 
@@ -817,16 +876,6 @@ function StorePage() {
         savedOrder.tracking_token
       )}`;
 
-      // Save only the tracking reference and basic display details locally.
-      // The full order and its status remain securely stored in Supabase.
-      saveCustomerOrder({
-        trackingToken: savedOrder.tracking_token,
-        orderNumber: savedOrder.order_number,
-        storeName: store.name,
-        storeSlug: store.slug,
-        savedAt: new Date().toISOString(),
-      });
-
       setCart([]);
       setIsCartOpen(false);
       setCheckoutStep(1);
@@ -978,7 +1027,7 @@ function StorePage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[100svh] items-center justify-center bg-stone-950 text-white">
+      <div className="font-sans flex min-h-[100svh] items-center justify-center bg-stone-950 text-white">
         <div className="text-center">
           <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-white/15 border-t-white" />
           <p className="mt-4 text-xs uppercase tracking-[0.25em] text-white/60">
@@ -991,9 +1040,9 @@ function StorePage() {
 
   if (store && store.status === "suspended") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50 p-5">
+      <div className="font-sans flex min-h-screen items-center justify-center bg-gray-50 p-5">
         <div className="max-w-md text-center">
-          <h1 className="text-2xl font-bold text-gray-900">
+          <h1 className="font-display text-2xl font-bold text-gray-900">
             Store Temporarily Unavailable
           </h1>
           <p className="mt-2 text-gray-500">
@@ -1010,12 +1059,12 @@ function StorePage() {
 
   if (!store) {
     return (
-      <div className="flex min-h-[100svh] flex-col items-center justify-center bg-stone-950 p-6 text-center text-white">
+      <div className="font-sans flex min-h-[100svh] flex-col items-center justify-center bg-stone-950 p-6 text-center text-white">
         <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-3xl backdrop-blur-md">
           🏪
         </div>
 
-        <h1 className="text-xl font-bold">
+        <h1 className="font-display text-xl font-bold">
           {loadError ? "Something went wrong" : "Store not found"}
         </h1>
 
@@ -1049,7 +1098,7 @@ function StorePage() {
 
   return (
     <div
-      className={`relative min-h-[100svh] overflow-x-clip pb-28 transition-colors duration-200 ${t.root}`}
+      className={`font-sans relative min-h-[100svh] overflow-x-clip pb-28 transition-colors duration-200 ${t.root}`}
     >
       {/* FULL-SCREEN COVER IMAGE BACKGROUND */}
       <div
@@ -1112,7 +1161,7 @@ function StorePage() {
 
                 <div className="min-w-0 max-w-[130px] sm:max-w-[190px]">
                   <h1
-                    className={`truncate text-sm font-bold tracking-tight sm:text-base ${t.title}`}
+                    className={`font-display truncate text-sm font-bold tracking-tight sm:text-base ${t.title}`}
                   >
                     {store.name}
                   </h1>
@@ -1151,12 +1200,6 @@ function StorePage() {
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
-                <Link
-                  to="/my-orders"
-                  className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold backdrop-blur-md transition ${t.glassBtn}`}
-                >
-                  My Orders
-                </Link>
                 <span
                   className={`hidden items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-semibold backdrop-blur-md sm:inline-flex ${
                     store.status === "active"
@@ -1207,9 +1250,9 @@ function StorePage() {
                   onClick={() => setIsInfoOpen(true)}
                   aria-haspopup="dialog"
                   aria-expanded={isInfoOpen}
-                  className={`rounded-full border px-3.5 py-1.5 text-[11px] font-semibold backdrop-blur-md transition ${t.glassBtn}`}
+                  className={``}
                 >
-                  Info
+                  <InfoIcon className="opacity-40"/>
                 </button>
               </div>
             </div>
@@ -1286,45 +1329,178 @@ function StorePage() {
             className={`border-b backdrop-blur-xl transition-colors duration-200 ${t.header}`}
           >
             <div className="mx-auto max-w-5xl px-4 py-2.5 sm:px-6 sm:py-3">
-              <div className="flex items-center justify-start gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:justify-center">
-                <button
-                  type="button"
-                  onClick={() => setActiveCategory("All")}
-                  style={
-                    activeCategory === "All"
-                      ? { backgroundColor: brandColor, color: "#fff" }
-                      : undefined
-                  }
-                  className={`shrink-0 rounded-full px-4 py-2 text-[11px] font-semibold transition ${
-                    activeCategory === "All"
-                      ? "border border-white/25 shadow-lg"
-                      : `border backdrop-blur-md ${t.pillIdle}`
-                  }`}
-                >
-                  All ({visibleProductCount})
-                </button>
-
-                {categories.map((category) => (
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center justify-start gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:justify-center">
                   <button
-                    key={category.name}
                     type="button"
-                    onClick={() => setActiveCategory(category.name)}
+                    onClick={() => {
+                      setActiveCategory("All");
+                      setIsCategoriesExpanded(false);
+                    }}
                     style={
-                      activeCategory === category.name
+                      activeCategory === "All"
                         ? { backgroundColor: brandColor, color: "#fff" }
                         : undefined
                     }
-                    className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-[11px] font-semibold transition ${
-                      activeCategory === category.name
+                    className={`shrink-0 rounded-full px-4 py-2 text-[11px] font-semibold transition ${
+                      activeCategory === "All"
                         ? "border border-white/25 shadow-lg"
                         : `border backdrop-blur-md ${t.pillIdle}`
                     }`}
                   >
-                    {category.icon && <span>{category.icon}</span>}
-                    {category.name}
+                    All ({visibleProductCount})
                   </button>
-                ))}
+
+                  {categories.map((category) => (
+                    <button
+                      key={category.name}
+                      type="button"
+                      onClick={() => {
+                        setActiveCategory(category.name);
+                        setIsCategoriesExpanded(false);
+                      }}
+                      style={
+                        activeCategory === category.name
+                          ? { backgroundColor: brandColor, color: "#fff" }
+                          : undefined
+                      }
+                      className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-[11px] font-semibold transition ${
+                        activeCategory === category.name
+                          ? "border border-white/25 shadow-lg"
+                          : `border backdrop-blur-md ${t.pillIdle}`
+                      }`}
+                    >
+                      {category.icon && <span>{category.icon}</span>}
+                      {category.name}
+                    </button>
+                  ))}
+                </div>
+
+                {categories.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsCategoriesExpanded((prev) => !prev)}
+                    aria-expanded={isCategoriesExpanded}
+                    aria-label={
+                      isCategoriesExpanded
+                        ? "Collapse category cards"
+                        : "Expand categories into cards"
+                    }
+                    className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-[11px] font-semibold backdrop-blur-md transition ${t.glassBtn} opacity-50`}
+                  >
+                    <span className="text-[10px]" aria-hidden="true">
+                      {isCategoriesExpanded ? "▲" : "▼"}
+                    </span>
+                  </button>
+                )}
               </div>
+
+              {/* EXPANDED CATEGORY IMAGE CARDS */}
+              {isCategoriesExpanded && (
+                <div className={`mt-3 border-t pt-3.5 ${t.divider}`}>
+                  <div className="grid max-h-[60vh] grid-cols-2 gap-2.5 overflow-y-auto pr-0.5 sm:grid-cols-3 sm:gap-3 md:grid-cols-4">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveCategory("All");
+                        setIsCategoriesExpanded(false);
+                      }}
+                      style={
+                        activeCategory === "All"
+                          ? {
+                              borderColor: brandColor,
+                              boxShadow: `0 0 0 1px ${brandColor}`,
+                            }
+                          : undefined
+                      }
+                      className={`group relative aspect-[4/3] w-full overflow-hidden rounded-2xl border text-center transition ${
+                        activeCategory === "All" ? t.card : t.optionIdle
+                      }`}
+                    >
+                      {store.coverImage ? (
+                        <img
+                          src={store.coverImage}
+                          alt="All items"
+                          loading="lazy"
+                          decoding="async"
+                          className="absolute inset-0 h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div
+                          className="absolute inset-0 flex h-full w-full items-center justify-center text-3xl text-white"
+                          style={{ backgroundColor: brandColor }}
+                        >
+                          ✨
+                        </div>
+                      )}
+
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/45 to-black/25 transition group-hover:from-black/80" />
+
+                      <div className="absolute inset-0 z-10 flex flex-col items-center justify-center px-2 text-white">
+                        <span className="font-display line-clamp-2 text-xs font-bold drop-shadow-sm sm:text-sm">
+                          All Items
+                        </span>
+                        <span className="mt-1 rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-semibold backdrop-blur-xs">
+                          {visibleProductCount}
+                        </span>
+                      </div>
+                    </button>
+
+                    {categories.map((category) => {
+                      const isActive = activeCategory === category.name;
+
+                      return (
+                        <button
+                          key={category.name}
+                          type="button"
+                          onClick={() => {
+                            setActiveCategory(category.name);
+                            setIsCategoriesExpanded(false);
+                          }}
+                          style={
+                            isActive
+                              ? {
+                                  borderColor: brandColor,
+                                  boxShadow: `0 0 0 1px ${brandColor}`,
+                                }
+                              : undefined
+                          }
+                          className={`group relative aspect-[4/3] w-full overflow-hidden rounded-2xl border text-center transition ${
+                            isActive ? t.card : t.optionIdle
+                          }`}
+                        >
+                          {category.image ? (
+                            <img
+                              src={category.image}
+                              alt={category.name}
+                              loading="lazy"
+                              decoding="async"
+                              className="absolute inset-0 h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                            />
+                          ) : (
+                            <div
+                              className={`absolute inset-0 flex h-full w-full items-center justify-center text-3xl ${t.subtle}`}
+                            >
+                              {category.icon || "🗂️"}
+                            </div>
+                          )}
+
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/45 to-black/25 transition group-hover:from-black/80" />
+
+                          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center px-2 text-white">
+                            <span className="font-display line-clamp-2 text-lg font-bold drop-shadow-sm sm:text-lg">
+                              {category.name}
+                            </span>
+                            <span className="mt-1 rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-semibold backdrop-blur-xs">
+                              {category.count}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1348,7 +1524,7 @@ function StorePage() {
                   >
                     Special Offer
                   </span>
-                  <h3 className={`mt-1.5 text-sm font-bold ${t.title}`}>
+                  <h3 className={`font-display mt-1.5 text-sm font-bold ${t.title}`}>
                     {promo.title}
                   </h3>
                   <p className={`mt-0.5 text-xs ${t.muted}`}>
@@ -1413,6 +1589,8 @@ function StorePage() {
                   brandColor={brandColor}
                   secondaryColor={secondaryColor}
                   theme={t}
+                  optionLabel={optionLabels.singular}
+                  optionLabelPlural={optionLabels.plural}
                   onOpenProduct={openProductModal}
                   onReportProduct={openProductReport}
                 />
@@ -1450,7 +1628,7 @@ function StorePage() {
                 </p>
                 <h2
                   id="store-info-title"
-                  className={`truncate text-lg font-extrabold ${t.title}`}
+                  className={`font-display truncate text-lg font-extrabold ${t.title}`}
                 >
                   {store.name}
                 </h2>
@@ -1571,7 +1749,7 @@ function StorePage() {
                 <span className="text-sm font-bold">View Your Order</span>
               </div>
 
-              <span className="text-base font-extrabold tracking-tight text-white">
+              <span className="font-display tabular-nums text-base font-extrabold tracking-tight text-white">
                 ₱{grandTotal} →
               </span>
             </button>
@@ -1645,7 +1823,7 @@ function StorePage() {
                   {selectedProduct.category}
                 </p>
 
-                <h2 className={`text-2xl font-extrabold ${t.title}`}>
+                <h2 className={`font-display text-2xl font-extrabold ${t.title}`}>
                   {selectedProduct.name}
                 </h2>
 
@@ -1660,7 +1838,7 @@ function StorePage() {
                 <div>
                   <div className="mb-2 flex items-center justify-between">
                     <p className={`text-sm font-bold ${t.title}`}>
-                      Choose Size
+                      Choose {optionLabels.singular}
                     </p>
                     <span className={`text-xs ${t.subtle}`}>Required</span>
                   </div>
@@ -1690,7 +1868,9 @@ function StorePage() {
                           <span className="text-sm font-semibold">
                             {size.sizeName}
                           </span>
-                          <span className="text-sm font-bold">₱{size.price}</span>
+                          <span className="font-display tabular-nums text-sm font-bold">
+                            ₱{size.price}
+                          </span>
                         </button>
                       );
                     })}
@@ -1699,14 +1879,14 @@ function StorePage() {
               )}
 
               <div className="flex items-center gap-2">
-                <span className={`text-2xl font-extrabold ${t.title}`}>
+                <span className={`font-display tabular-nums text-2xl font-extrabold ${t.title}`}>
                   ₱{getProductPrice(selectedProduct, selectedSize)}
                 </span>
 
                 {!selectedProduct.size?.length &&
                   selectedProduct.originalPrice &&
                   selectedProduct.originalPrice > selectedProduct.price && (
-                    <span className={`text-sm line-through ${t.subtle}`}>
+                    <span className={`tabular-nums text-sm line-through ${t.subtle}`}>
                       ₱{selectedProduct.originalPrice}
                     </span>
                   )}
@@ -1739,7 +1919,7 @@ function StorePage() {
                   </button>
 
                   <span
-                    className={`w-6 text-center text-sm font-bold ${t.title}`}
+                    className={`tabular-nums w-6 text-center text-sm font-bold ${t.title}`}
                   >
                     {selectedQuantity}
                   </span>
@@ -1774,7 +1954,7 @@ function StorePage() {
                 className="flex w-full items-center justify-between rounded-2xl border border-white/15 px-5 py-3.5 text-sm font-bold text-white shadow-lg transition hover:brightness-110 disabled:opacity-40"
               >
                 <span>🛒 Add to Cart</span>
-                <span>
+                <span className="font-display tabular-nums">
                   ₱
                   {getProductPrice(selectedProduct, selectedSize) *
                     selectedQuantity}
@@ -1811,7 +1991,7 @@ function StorePage() {
                     {store.name}
                   </p>
 
-                  <h2 className={`text-xl font-extrabold ${t.title}`}>
+                  <h2 className={`font-display text-xl font-extrabold ${t.title}`}>
                     {checkoutStep === 1 && "Your Cart"}
                     {checkoutStep === 2 && "Customer Details"}
                     {checkoutStep === 3 && "Delivery Method"}
@@ -1865,7 +2045,7 @@ function StorePage() {
               {checkoutStep === 1 && (
                 <div className="space-y-4">
                   <div>
-                    <h3 className={`text-sm font-bold ${t.title}`}>
+                    <h3 className={`font-display text-sm font-bold ${t.title}`}>
                       Selected Products
                     </h3>
                     <p className={`mt-1 text-xs ${t.muted}`}>
@@ -1876,7 +2056,7 @@ function StorePage() {
                   {cart.length === 0 ? (
                     <div className="py-10 text-center">
                       <p className="mb-3 text-4xl">🛒</p>
-                      <p className={`font-bold ${t.title}`}>
+                      <p className={`font-display font-bold ${t.title}`}>
                         Your cart is empty
                       </p>
                       <p className={`mt-1 text-xs ${t.muted}`}>
@@ -1914,7 +2094,7 @@ function StorePage() {
                               </div>
 
                               <div className="min-w-0 flex-1">
-                                <p className={`text-sm font-bold ${t.title}`}>
+                                <p className={`font-display text-sm font-bold ${t.title}`}>
                                   {item.product.name}
                                 </p>
 
@@ -1925,12 +2105,12 @@ function StorePage() {
                                 )}
 
                                 <p
-                                  className={`mt-1 text-xs font-semibold ${t.title}`}
+                                  className={`font-display tabular-nums mt-1 text-xs font-semibold ${t.title}`}
                                 >
                                   ₱{price * item.quantity}
                                 </p>
 
-                                <p className={`text-[10px] ${t.subtle}`}>
+                                <p className={`tabular-nums text-[10px] ${t.subtle}`}>
                                   ₱{price} each
                                 </p>
                               </div>
@@ -1951,7 +2131,7 @@ function StorePage() {
                                 </button>
 
                                 <span
-                                  className={`w-4 text-center text-xs font-bold ${t.title}`}
+                                  className={`tabular-nums w-4 text-center text-xs font-bold ${t.title}`}
                                 >
                                   {item.quantity}
                                 </span>
@@ -2000,7 +2180,7 @@ function StorePage() {
                     <span className={`text-sm ${t.muted}`}>
                       Subtotal ({totalItems} items)
                     </span>
-                    <span className={`font-extrabold ${t.title}`}>
+                    <span className={`font-display tabular-nums font-extrabold ${t.title}`}>
                       ₱{subtotal}
                     </span>
                   </div>
@@ -2140,7 +2320,7 @@ function StorePage() {
                     className={`flex justify-between rounded-xl border p-3 text-sm ${t.surfaceSoft}`}
                   >
                     <span className={t.muted}>Delivery Fee</span>
-                    <span className={`font-bold ${t.title}`}>
+                    <span className={`font-display tabular-nums font-bold ${t.title}`}>
                       {deliveryMethod === "pickup"
                         ? "FREE"
                         : deliveryFee > 0
@@ -2296,7 +2476,7 @@ function StorePage() {
                       ✓
                     </div>
 
-                    <h3 className={`mt-3 text-lg font-extrabold ${t.title}`}>
+                    <h3 className={`font-display mt-3 text-lg font-extrabold ${t.title}`}>
                       Almost done!
                     </h3>
                     <p className={`mt-1 text-xs ${t.muted}`}>
@@ -2305,7 +2485,7 @@ function StorePage() {
                   </div>
 
                   <div className="space-y-3">
-                    <h4 className={`text-sm font-bold ${t.title}`}>
+                    <h4 className={`font-display text-sm font-bold ${t.title}`}>
                       Order Items
                     </h4>
 
@@ -2334,7 +2514,7 @@ function StorePage() {
                           </div>
 
                           <span
-                            className={`whitespace-nowrap font-bold ${t.title}`}
+                            className={`font-display tabular-nums whitespace-nowrap font-bold ${t.title}`}
                           >
                             ₱{price * item.quantity}
                           </span>
@@ -2346,7 +2526,7 @@ function StorePage() {
                   <div
                     className={`space-y-2 rounded-xl border p-4 ${t.surfaceSoft}`}
                   >
-                    <h4 className={`mb-2 text-sm font-bold ${t.title}`}>
+                    <h4 className={`font-display mb-2 text-sm font-bold ${t.title}`}>
                       Customer Details
                     </h4>
 
@@ -2402,13 +2582,13 @@ function StorePage() {
                   <div className={`space-y-2 border-t pt-4 ${t.divider}`}>
                     <div className={`flex justify-between text-sm ${t.muted}`}>
                       <span>Subtotal</span>
-                      <span>₱{subtotal}</span>
+                      <span className="tabular-nums">₱{subtotal}</span>
                     </div>
 
                     {deliveryMethod !== "pickup" && (
                       <div className={`flex justify-between text-sm ${t.muted}`}>
                         <span>Delivery Fee</span>
-                        <span>
+                        <span className="tabular-nums">
                           {deliveryFee > 0
                             ? `₱${deliveryFee}`
                             : "To be confirmed"}
@@ -2417,7 +2597,7 @@ function StorePage() {
                     )}
 
                     <div
-                      className={`flex justify-between text-lg font-extrabold ${t.title}`}
+                      className={`font-display tabular-nums flex justify-between text-lg font-extrabold ${t.title}`}
                     >
                       <span>Total</span>
                       <span>
@@ -2452,7 +2632,7 @@ function StorePage() {
                   {totalItems} {totalItems === 1 ? "item" : "items"}
                 </span>
 
-                <span className={`text-lg font-extrabold ${t.title}`}>
+                <span className={`font-display tabular-nums text-lg font-extrabold ${t.title}`}>
                   ₱{grandTotal}
                 </span>
               </div>
@@ -2528,7 +2708,7 @@ function StorePage() {
 
             <h2
               id="order-success-title"
-              className="mt-4 text-xl font-extrabold"
+              className="font-display mt-4 text-xl font-extrabold"
             >
               {orderConfirmation.paymentError
                 ? "Order saved — payment pending"
@@ -2545,7 +2725,7 @@ function StorePage() {
               <p className="text-[10px] font-semibold uppercase tracking-widest text-white/45">
                 Order Number
               </p>
-              <p className="mt-1 text-2xl font-extrabold">
+              <p className="font-display tabular-nums mt-1 text-2xl font-extrabold">
                 #{orderConfirmation.orderNumber}
               </p>
             </div>

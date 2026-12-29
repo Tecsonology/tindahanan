@@ -32,7 +32,7 @@ import {
   Upload,
   Download,
   CheckCircle2,
-  Search
+  Search,
 } from "lucide-react";
 
 import type { ElementType } from "react";
@@ -184,9 +184,21 @@ const sections: Record<
   }
 > = {
   store: {
-    title: "My Store",
-    description: "Manage your store profile and online storefront.",
+    title: "My Stores",
+    description:
+      "Browse your store collection, switch active stores, or open store settings.",
     icon: Store,
+    features: [
+      "View all stores in your account",
+      "Switch active store context",
+      "Open store settings per store",
+      "Visit live storefronts",
+    ],
+  },
+  "store-settings": {
+    title: "Store Settings",
+    description: "Manage your store profile and online storefront.",
+    icon: Settings,
     features: [
       "Store name and description",
       "Store logo and cover image",
@@ -464,6 +476,14 @@ const createCategorySlug = (name: string): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
+const resolveSectionKey = (pathname: string): string => {
+  const normalized = pathname.replace(/\/+$/, "");
+  if (normalized.endsWith("/dashboard/store/settings")) {
+    return "store-settings";
+  }
+  return normalized.split("/").pop() || "";
+};
+
 const getStatusStyle = (status: string) => {
   switch (status) {
     case "pending":
@@ -607,10 +627,40 @@ const extractSheetRowsByHeader = (
 
 function DashboardSectionPage() {
   const location = useLocation();
-  const sectionKey = location.pathname.split("/").pop() || "";
+  const sectionKey = resolveSectionKey(location.pathname);
   const section = sections[sectionKey];
 
-  const { selectedStore, loading: storeLoading } = useDashboardStore();
+  const storeContext = useDashboardStore() as ReturnType<
+    typeof useDashboardStore
+  > & {
+    stores?: Array<{
+      id: string;
+      name: string;
+      slug: string;
+      industry?: StoreIndustry;
+      logo_url?: string | null;
+      description?: string | null;
+    }>;
+    setSelectedStore?: (store: unknown) => void;
+    selectStore?: (storeId: string) => void;
+  };
+
+  const { selectedStore, loading: storeLoading } = storeContext;
+  const storeCollection =
+    storeContext.stores && storeContext.stores.length > 0
+      ? storeContext.stores
+      : selectedStore
+        ? [selectedStore]
+        : [];
+
+  const handleSelectStore = (store: (typeof storeCollection)[number]) => {
+    if (typeof storeContext.setSelectedStore === "function") {
+      storeContext.setSelectedStore(store);
+    } else if (typeof storeContext.selectStore === "function") {
+      storeContext.selectStore(store.id);
+    }
+  };
+
   const industryExample = getIndustryCatalogExample(selectedStore?.industry);
 
   // Products & Categories
@@ -682,6 +732,12 @@ function DashboardSectionPage() {
 
     const fetchSectionData = async () => {
       if (storeLoading) return;
+
+      if (sectionKey === "store") {
+        setLoading(false);
+        setError("");
+        return;
+      }
 
       if (!selectedStore) {
         setProducts([]);
@@ -1035,8 +1091,6 @@ function DashboardSectionPage() {
         is_featured: "no",
         image_url: "",
         sort_order: 1,
-        // Keep the existing "sizes" spreadsheet column for compatibility.
-        // It can represent sizes, variants, packages, or other product options.
         sizes: industryExample.options,
       },
     ];
@@ -1060,7 +1114,7 @@ function DashboardSectionPage() {
     XLSX.writeFile(workbook, "mineyu-products-template.xlsx");
   };
 
-    const handleExportProducts = () => {
+  const handleExportProducts = () => {
     if (products.length === 0) return;
 
     const exportData = products.map((product) => {
@@ -1070,7 +1124,8 @@ function DashboardSectionPage() {
 
       return {
         name: product.name,
-        category: product.categoryName === "Uncategorized" ? "" : product.categoryName,
+        category:
+          product.categoryName === "Uncategorized" ? "" : product.categoryName,
         description: product.description ?? "",
         price: product.price,
         stock: product.stock ?? "",
@@ -1102,7 +1157,6 @@ function DashboardSectionPage() {
     const storeSlug = selectedStore?.slug || "store";
     XLSX.writeFile(workbook, `${storeSlug}-products.xlsx`);
   };
-
 
   const handleImportFileChange = async (
     e: React.ChangeEvent<HTMLInputElement>
@@ -1663,13 +1717,14 @@ function DashboardSectionPage() {
 
   if (!section) {
     return (
-      <div className="rounded-3xl border border-slate-200/80 bg-white p-10 text-center">
+      <div className="font-sans rounded-3xl border border-slate-200/80 bg-white p-10 text-center">
         <p className="text-sm font-medium text-slate-600">Section not found.</p>
       </div>
     );
   }
 
   const Icon = section.icon;
+  const requiresSelectedStore = sectionKey !== "store";
 
   // ==========================================
   // SUB-VIEWS
@@ -1701,7 +1756,114 @@ function DashboardSectionPage() {
     </div>
   );
 
-    const renderProducts = () => {
+  const renderStoreCollection = () => {
+    if (storeLoading) return renderLoading();
+
+    if (storeCollection.length === 0) {
+      return (
+        <div className="rounded-3xl border border-slate-200/80 bg-white p-12 text-center">
+          <Store size={32} className="mx-auto mb-3 text-orange-500" />
+          <h3 className="font-display text-base font-semibold text-slate-900">
+            No stores yet
+          </h3>
+          <p className="mt-1.5 text-sm text-slate-500">
+            Create a store to start managing your catalog and orders.
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-5">
+        <p className="text-sm text-slate-500">
+          <span className="font-display font-semibold tabular-nums text-slate-900">
+            {storeCollection.length}
+          </span>{" "}
+          {storeCollection.length === 1 ? "store" : "stores"} in your account
+        </p>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {storeCollection.map((store) => {
+            const isSelected = selectedStore?.id === store.id;
+
+            return (
+              <article
+                key={store.id}
+                className={`flex flex-col rounded-2xl border bg-white p-5 transition ${
+                  isSelected
+                    ? "border-orange-300 ring-2 ring-orange-500/15"
+                    : "border-slate-200/80 hover:border-slate-300"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    {store.logo ? (
+                      <img
+                        src={store.logo}
+                        alt={store.name}
+                        className="h-12 w-12 shrink-0 rounded-xl object-cover ring-1 ring-slate-200/80"
+                      />
+                    ) : (
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 ring-1 ring-inset ring-orange-500/15">
+                        <Store size={20} />
+                      </div>
+                    )}
+
+                    <div className="min-w-0">
+                      <h2 className="font-display truncate text-base font-bold text-slate-900">
+                        {store.name}
+                      </h2>
+                      <p className="truncate text-xs text-slate-500">
+                        /t/{store.slug}
+                      </p>
+                    </div>
+                  </div>
+
+                  {isSelected && (
+                    <span className="shrink-0 rounded-full bg-orange-50 px-2.5 py-0.5 text-[11px] font-semibold text-orange-700">
+                      Active
+                    </span>
+                  )}
+                </div>
+
+                {store.industry && (
+                  <div className="mt-3">
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium capitalize text-slate-600">
+                      {store.industry.replaceAll("_", " ")}
+                    </span>
+                  </div>
+                )}
+
+
+                <div className="mt-auto flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+                  <Link
+                    to="/dashboard/store/settings"
+                    onClick={() => handleSelectStore(store)}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
+                  >
+                    <Settings size={14} />
+                    Store Settings
+                  </Link>
+
+                  <Link
+                    to={`/t/${encodeURIComponent(store.slug)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    <ExternalLink size={14} />
+                    Visit
+                  </Link>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const renderProducts = () => {
     if (loading || storeLoading) return renderLoading();
     if (error) return renderError();
 
@@ -1711,7 +1873,7 @@ function DashboardSectionPage() {
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-50 text-orange-500 ring-1 ring-inset ring-orange-500/15">
             <Package size={26} />
           </div>
-          <h3 className="text-base font-semibold text-slate-900">
+          <h3 className="font-display text-base font-semibold text-slate-900">
             No products yet
           </h3>
           <p className="mt-1.5 text-sm text-slate-500">
@@ -1761,7 +1923,7 @@ function DashboardSectionPage() {
 
           <p className="text-sm text-slate-500">
             Showing{" "}
-            <span className="font-semibold tabular-nums text-slate-900">
+            <span className="font-display font-semibold tabular-nums text-slate-900">
               {filteredProducts.length}
             </span>{" "}
             {filteredProducts.length === products.length
@@ -1779,7 +1941,7 @@ function DashboardSectionPage() {
         {filteredProducts.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 py-14 text-center">
             <Search className="mx-auto mb-3 h-7 w-7 text-slate-300" />
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="font-display text-sm font-semibold text-slate-900">
               No matching products
             </h3>
             <p className="mt-1 text-xs text-slate-500">
@@ -1804,11 +1966,6 @@ function DashboardSectionPage() {
 
               return (
                 <article
-                  key={product.id}
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white transition hover:border-slate-300 hover:shadow-md"
-                >
-                  {/* ...existing card content stays exactly the same... */}
-                                  <article
                   key={product.id}
                   className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white transition hover:border-slate-300 hover:shadow-md"
                 >
@@ -1857,7 +2014,7 @@ function DashboardSectionPage() {
                       {product.categoryName}
                     </span>
 
-                    <h3 className="mt-1 text-base font-bold text-slate-900">
+                    <h3 className="font-display mt-1 text-base font-bold text-slate-900">
                       {product.name}
                     </h3>
 
@@ -1865,7 +2022,7 @@ function DashboardSectionPage() {
                       {product.description || "No description available."}
                     </p>
 
-                    <p className="mt-4 text-lg font-bold tracking-tight tabular-nums text-slate-900">
+                    <p className="font-display mt-4 text-lg font-bold tracking-tight tabular-nums text-slate-900">
                       {product.sizes.length > 0
                         ? `From ${formatPrice(startingPrice)}`
                         : formatPrice(Number(product.price))}
@@ -1886,7 +2043,8 @@ function DashboardSectionPage() {
                                   : "bg-rose-50 text-rose-400 line-through"
                               }`}
                             >
-                              {size.size_name} · {formatPrice(Number(size.price))}
+                              {size.size_name} ·{" "}
+                              {formatPrice(Number(size.price))}
                             </span>
                           ))}
                         </div>
@@ -1918,8 +2076,6 @@ function DashboardSectionPage() {
                     </div>
                   </div>
                 </article>
-
-                </article>
               );
             })}
           </div>
@@ -1927,7 +2083,6 @@ function DashboardSectionPage() {
       </div>
     );
   };
-
 
   const renderCategories = () => {
     if (loading || storeLoading) return renderLoading();
@@ -1939,7 +2094,7 @@ function DashboardSectionPage() {
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-50 text-orange-500 ring-1 ring-inset ring-orange-500/15">
             <Tags size={26} />
           </div>
-          <h3 className="text-base font-semibold text-slate-900">
+          <h3 className="font-display text-base font-semibold text-slate-900">
             No categories yet
           </h3>
           <p className="mt-1.5 text-sm text-slate-500">
@@ -1953,7 +2108,7 @@ function DashboardSectionPage() {
     return (
       <div className="space-y-5">
         <p className="text-sm text-slate-500">
-          <span className="font-semibold tabular-nums text-slate-900">
+          <span className="font-display font-semibold tabular-nums text-slate-900">
             {categories.length}
           </span>{" "}
           categories in{" "}
@@ -1983,7 +2138,7 @@ function DashboardSectionPage() {
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="truncate text-sm font-bold text-slate-900">
+                    <h3 className="font-display truncate text-sm font-bold text-slate-900">
                       {category.name}
                     </h3>
                     <span
@@ -2050,28 +2205,28 @@ function DashboardSectionPage() {
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-4">
             <p className="text-xs font-medium text-slate-500">Total Orders</p>
-            <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
+            <p className="font-display mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
               {orders.length}
             </p>
           </div>
 
           <div className="rounded-2xl border border-amber-200/70 bg-amber-50/60 p-4">
             <p className="text-xs font-medium text-amber-800">Pending</p>
-            <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
+            <p className="font-display mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
               {pendingCount}
             </p>
           </div>
 
           <div className="rounded-2xl border border-sky-200/70 bg-sky-50/60 p-4">
             <p className="text-xs font-medium text-sky-800">Unread</p>
-            <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
+            <p className="font-display mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
               {unreadCount}
             </p>
           </div>
 
           <div className="rounded-2xl border border-emerald-200/70 bg-emerald-50/60 p-4">
             <p className="text-xs font-medium text-emerald-800">Paid Revenue</p>
-            <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
+            <p className="font-display mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
               {formatPrice(totalRevenue)}
             </p>
           </div>
@@ -2107,7 +2262,7 @@ function DashboardSectionPage() {
             <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-50 text-orange-500">
               <ShoppingCart size={26} />
             </div>
-            <h3 className="text-base font-semibold text-slate-900">
+            <h3 className="font-display text-base font-semibold text-slate-900">
               {orders.length === 0 ? "No orders yet" : "No matching orders"}
             </h3>
             <p className="mt-1.5 text-sm text-slate-500">
@@ -2135,7 +2290,7 @@ function DashboardSectionPage() {
                   <div className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-bold tabular-nums text-slate-900">
+                        <h3 className="font-display text-base font-bold tabular-nums text-slate-900">
                           Order #{order.order_number}
                         </h3>
 
@@ -2178,7 +2333,7 @@ function DashboardSectionPage() {
                         <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
                           Total
                         </p>
-                        <p className="text-lg font-bold tabular-nums text-slate-900">
+                        <p className="font-display text-lg font-bold tabular-nums text-slate-900">
                           {formatPrice(order.total)}
                         </p>
                       </div>
@@ -2406,15 +2561,17 @@ function DashboardSectionPage() {
   // ==========================================
 
   return (
-    <div className="space-y-6">
+    <div className="font-sans space-y-6">
       {/* Header */}
       <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs">
         <Link
-          to="/dashboard"
+          to={sectionKey === "store-settings" ? "/dashboard/store" : "/dashboard"}
           className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-orange-600"
         >
           <ArrowLeft size={14} />
-          Back to overview
+          {sectionKey === "store-settings"
+            ? "Back to stores"
+            : "Back to overview"}
         </Link>
 
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -2425,15 +2582,15 @@ function DashboardSectionPage() {
 
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+                <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
                   {section.title}
                 </h1>
-                {selectedStore && (
+                {selectedStore && sectionKey !== "store" && (
                   <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
                     {selectedStore.name}
                   </span>
                 )}
-                {selectedStore?.industry && (
+                {selectedStore?.industry && sectionKey !== "store" && (
                   <span className="rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-medium capitalize text-orange-700">
                     {selectedStore.industry.replaceAll("_", " ")}
                   </span>
@@ -2445,19 +2602,21 @@ function DashboardSectionPage() {
             </div>
           </div>
 
-          {sectionKey === "store" && selectedStore && (
-            <Link
-              to={`/t/${encodeURIComponent(selectedStore.slug)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-orange-600"
-            >
-              <ExternalLink size={16} />
-              Visit My Store
-            </Link>
+          {sectionKey === "store-settings" && selectedStore && (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Link
+                to={`/t/${encodeURIComponent(selectedStore.slug)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-orange-600"
+              >
+                <ExternalLink size={16} />
+                Visit My Store
+              </Link>
+            </div>
           )}
 
-                    {sectionKey === "products" && selectedStore && (
+          {sectionKey === "products" && selectedStore && (
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
@@ -2490,7 +2649,6 @@ function DashboardSectionPage() {
             </div>
           )}
 
-
           {sectionKey === "categories" && selectedStore && (
             <div className="flex flex-wrap items-center gap-2.5">
               <button
@@ -2522,7 +2680,7 @@ function DashboardSectionPage() {
           role="alert"
           className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3.5 text-emerald-900 shadow-xs"
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
               <Bell size={17} />
             </div>
@@ -2546,10 +2704,14 @@ function DashboardSectionPage() {
       )}
 
       {/* Body */}
-      {!storeLoading && !selectedStore ? (
+      {sectionKey === "store" ? (
+        <div className="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-7">
+          {renderStoreCollection()}
+        </div>
+      ) : !storeLoading && !selectedStore && requiresSelectedStore ? (
         <div className="rounded-3xl border border-slate-200/80 bg-white p-12 text-center">
           <Store size={32} className="mx-auto mb-3 text-orange-500" />
-          <h3 className="text-base font-semibold text-slate-900">
+          <h3 className="font-display text-base font-semibold text-slate-900">
             No store selected
           </h3>
           <p className="mt-1.5 text-sm text-slate-500">
@@ -2558,7 +2720,9 @@ function DashboardSectionPage() {
         </div>
       ) : (
         <>
-          {sectionKey === "store" && selectedStore && <MyStoreSection />}
+          {sectionKey === "store-settings" && selectedStore && (
+            <MyStoreSection />
+          )}
 
           {sectionKey === "products" && (
             <div className="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-7">
@@ -2601,7 +2765,7 @@ function DashboardSectionPage() {
                       <CreditCard size={24} />
                     </div>
                     <div>
-                      <h2 className="text-lg font-bold text-slate-900">
+                      <h2 className="font-display text-lg font-bold text-slate-900">
                         PayMongo
                       </h2>
                       <p className="text-sm text-slate-500">
@@ -2650,7 +2814,7 @@ function DashboardSectionPage() {
                       <ShieldCheck size={20} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h3 className="text-sm font-semibold text-slate-900">
+                      <h3 className="font-display text-sm font-semibold text-slate-900">
                         Connect your own PayMongo account
                       </h3>
                       <p className="mt-1 text-xs leading-relaxed text-slate-500 sm:text-sm">
@@ -2732,6 +2896,7 @@ function DashboardSectionPage() {
 
           {![
             "store",
+            "store-settings",
             "products",
             "categories",
             "orders",
@@ -2741,7 +2906,7 @@ function DashboardSectionPage() {
             <div className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8">
               <div className="mb-5 flex items-center gap-2.5">
                 <span className="h-2 w-2 rounded-full bg-orange-500" />
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="font-display text-base font-bold text-slate-900">
                   Available features
                 </h2>
               </div>
@@ -2766,7 +2931,7 @@ function DashboardSectionPage() {
                 <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-50 text-orange-500">
                   <Icon size={22} />
                 </div>
-                <h3 className="text-sm font-semibold text-slate-900">
+                <h3 className="font-display text-sm font-semibold text-slate-900">
                   {section.title} management
                 </h3>
                 <p className="mx-auto mt-1.5 max-w-sm text-xs leading-relaxed text-slate-500">
@@ -2780,7 +2945,7 @@ function DashboardSectionPage() {
 
       {/* Import Products Excel Modal */}
       {showImportModal && selectedStore && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+        <div className="font-sans fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
           <div className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-3xl border border-slate-200/80 bg-white shadow-2xl">
             <div className="flex items-start justify-between border-b border-slate-100 p-6">
               <div className="flex items-center gap-3.5">
@@ -2788,7 +2953,7 @@ function DashboardSectionPage() {
                   <FileSpreadsheet size={22} />
                 </div>
                 <div>
-                  <h2 className="text-lg font-bold text-slate-900">
+                  <h2 className="font-display text-lg font-bold text-slate-900">
                     Import Products from Excel
                   </h2>
                   <p className="text-xs text-slate-500">
@@ -2815,9 +2980,10 @@ function DashboardSectionPage() {
                     Need a formatting guide?
                   </p>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Download an example for this store's industry. New categories
-                    are created automatically. The existing "sizes" column stores
-                    sizes, variants, packages, or other options.
+                    Download an example for this store&apos;s industry. New
+                    categories are created automatically. The existing
+                    &quot;sizes&quot; column stores sizes, variants, packages, or
+                    other options.
                   </p>
                 </div>
                 <button
@@ -2862,14 +3028,19 @@ function DashboardSectionPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
                       <CheckCircle2 size={14} />
-                      {validImportRows.length} valid{" "}
+                      <span className="tabular-nums">
+                        {validImportRows.length}
+                      </span>{" "}
+                      valid{" "}
                       {validImportRows.length === 1 ? "product" : "products"}{" "}
                       ready
                     </span>
                     {invalidImportCount > 0 && (
                       <span className="font-semibold text-rose-600">
-                        {invalidImportCount} row(s) will be skipped due to
-                        errors
+                        <span className="tabular-nums">
+                          {invalidImportCount}
+                        </span>{" "}
+                        row(s) will be skipped due to errors
                       </span>
                     )}
                   </div>
@@ -2882,7 +3053,9 @@ function DashboardSectionPage() {
                           <th className="px-3 py-2.5">Name</th>
                           <th className="px-3 py-2.5">Category</th>
                           <th className="px-3 py-2.5">Price</th>
-                          <th className="px-3 py-2.5">{industryExample.optionLabel}</th>
+                          <th className="px-3 py-2.5">
+                            {industryExample.optionLabel}
+                          </th>
                           <th className="px-3 py-2.5">Status</th>
                         </tr>
                       </thead>
@@ -2908,7 +3081,7 @@ function DashboardSectionPage() {
                             <td className="px-3 py-2 tabular-nums text-slate-900">
                               {formatPrice(row.price)}
                             </td>
-                            <td className="px-3 py-2 text-slate-500">
+                            <td className="px-3 py-2 tabular-nums text-slate-500">
                               {row.sizes.length > 0
                                 ? `${row.sizes.length} option(s)`
                                 : "—"}
@@ -2957,9 +3130,11 @@ function DashboardSectionPage() {
                   <>
                     <Upload size={16} />
                     Import{" "}
-                    {validImportRows.length > 0
-                      ? validImportRows.length
-                      : ""}{" "}
+                    {validImportRows.length > 0 ? (
+                      <span className="tabular-nums">
+                        {validImportRows.length}
+                      </span>
+                    ) : null}{" "}
                     Products
                   </>
                 )}
@@ -2971,7 +3146,7 @@ function DashboardSectionPage() {
 
       {/* Import Categories Excel Modal */}
       {showCategoryImportModal && selectedStore && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+        <div className="font-sans fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
           <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-3xl border border-slate-200/80 bg-white shadow-2xl">
             <div className="flex items-start justify-between border-b border-slate-100 p-6">
               <div className="flex items-center gap-3.5">
@@ -2979,7 +3154,7 @@ function DashboardSectionPage() {
                   <FileSpreadsheet size={22} />
                 </div>
                 <div>
-                  <h2 className="text-lg font-bold text-slate-900">
+                  <h2 className="font-display text-lg font-bold text-slate-900">
                     Import Categories from Excel
                   </h2>
                   <p className="text-xs text-slate-500">
@@ -3052,7 +3227,10 @@ function DashboardSectionPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
                       <CheckCircle2 size={14} />
-                      {validCategoryRows.length} valid{" "}
+                      <span className="tabular-nums">
+                        {validCategoryRows.length}
+                      </span>{" "}
+                      valid{" "}
                       {validCategoryRows.length === 1
                         ? "category"
                         : "categories"}{" "}
@@ -3060,8 +3238,10 @@ function DashboardSectionPage() {
                     </span>
                     {skippedCategoryCount > 0 && (
                       <span className="font-semibold text-amber-700">
-                        {skippedCategoryCount} row(s) skipped (duplicate or
-                        invalid)
+                        <span className="tabular-nums">
+                          {skippedCategoryCount}
+                        </span>{" "}
+                        row(s) skipped (duplicate or invalid)
                       </span>
                     )}
                   </div>
@@ -3141,9 +3321,11 @@ function DashboardSectionPage() {
                   <>
                     <Upload size={16} />
                     Import{" "}
-                    {validCategoryRows.length > 0
-                      ? validCategoryRows.length
-                      : ""}{" "}
+                    {validCategoryRows.length > 0 ? (
+                      <span className="tabular-nums">
+                        {validCategoryRows.length}
+                      </span>
+                    ) : null}{" "}
                     Categories
                   </>
                 )}
@@ -3155,7 +3337,7 @@ function DashboardSectionPage() {
 
       {/* Delete Product Modal */}
       {productToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+        <div className="font-sans fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-3xl border border-slate-200/80 bg-white p-6 shadow-2xl">
             <div className="mb-5 flex items-center justify-between">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
@@ -3175,7 +3357,9 @@ function DashboardSectionPage() {
               </button>
             </div>
 
-            <h2 className="text-lg font-bold text-slate-900">Delete product?</h2>
+            <h2 className="font-display text-lg font-bold text-slate-900">
+              Delete product?
+            </h2>
             <p className="mt-2 text-sm text-slate-500">
               Are you sure you want to delete{" "}
               <span className="font-semibold text-slate-900">
@@ -3224,7 +3408,7 @@ function DashboardSectionPage() {
 
       {/* Delete Category Modal */}
       {categoryToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+        <div className="font-sans fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-3xl border border-slate-200/80 bg-white p-6 shadow-2xl">
             <div className="mb-5 flex items-center justify-between">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
@@ -3244,7 +3428,7 @@ function DashboardSectionPage() {
               </button>
             </div>
 
-            <h2 className="text-lg font-bold text-slate-900">
+            <h2 className="font-display text-lg font-bold text-slate-900">
               Delete category?
             </h2>
             <p className="mt-2 text-sm text-slate-500">

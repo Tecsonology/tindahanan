@@ -31,7 +31,10 @@ import EditProductPage from "./components/products/EditProductPage";
 import SuperAdminDashboard from "./components/super-admin/SuperAdminDashboard";
 import OrderTracking from "./pages/OrderTracking";
 import MyOrders from "./MyOrders";
-
+import SubscriptionSettingsPage from "./pages/SubscriptionSettingsPage";
+import AccountSettingsPage from "./pages/AccountSettingsPage";
+import SettingsPage from "./pages/SettingsPage";
+import StoreSettingsPage from "./pages/StoreSettingsPage";
 // SUPER ADMIN
 
 
@@ -78,8 +81,16 @@ function App() {
             <Route path="customers" element={<DashboardSectionPage />} />
             <Route path="analytics" element={<DashboardSectionPage />} />
             <Route path="payments" element={<DashboardSectionPage />} />
-
-            <Route path="settings" element={<DashboardSectionPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+<Route
+  path="settings/subscription"
+  element={<SubscriptionSettingsPage />}
+/>
+<Route
+  path="settings/account"
+  element={<AccountSettingsPage />}
+/>
+<Route path="store/settings" element={<StoreSettingsPage />} />
           </Route>
 
           {/* SUPER ADMIN DASHBOARD */}

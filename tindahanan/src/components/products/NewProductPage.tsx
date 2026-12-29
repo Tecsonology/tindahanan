@@ -1,7 +1,17 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { ArrowLeft, ImagePlus, Loader2, Plus, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ImagePlus,
+  Loader2,
+  Plus,
+  Trash2,
+  Package,
+  Crown,
+  AlertCircle,
+  CheckCircle2,
+} from "lucide-react";
 
 import { supabase } from "../../lib/supabase";
 import { useDashboardStore } from "../../components/dashboard/DashboardStoreContext";
@@ -33,6 +43,10 @@ interface ProductFormConfig {
   variationNamePlaceholder: string;
   inventoryDescription: string;
 }
+
+// ============================================
+// INDUSTRY FORM CONFIGURATION
+// ============================================
 
 const PRODUCT_FORM_CONFIG: Record<
   StoreIndustry,
@@ -176,8 +190,11 @@ function NewProductPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const { selectedStore, loading: storeLoading } =
-    useDashboardStore();
+  const {
+    selectedStore,
+    loading: storeLoading,
+    accountPlan,
+  } = useDashboardStore();
 
   const requestedStoreId = searchParams.get("storeId");
 
@@ -185,9 +202,22 @@ function NewProductPage() {
     requestedStoreId || selectedStore?.id || "";
 
   const industry: StoreIndustry =
-  selectedStore?.industry || "other";
+    selectedStore?.industry || "other";
 
-const formConfig = PRODUCT_FORM_CONFIG[industry];
+  const formConfig = PRODUCT_FORM_CONFIG[industry];
+
+  // ==========================================
+  // PRODUCT PLAN LIMITS
+  // ==========================================
+
+  const productLimit =
+    accountPlan === "pro"
+      ? null
+      : accountPlan === "starter"
+        ? 100
+        : 20;
+
+  const isUnlimited = productLimit === null;
 
   // ==========================================
   // FORM STATES
@@ -195,9 +225,32 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const [productCount, setProductCount] = useState(0);
+  const [loadingProductCount, setLoadingProductCount] = useState(true);
+
+  const isProductLimitReached =
+    !isUnlimited &&
+    productCount >= (productLimit ?? 0);
+
+  const remainingProducts = isUnlimited
+    ? null
+    : Math.max((productLimit ?? 0) - productCount, 0);
+
+  const productUsagePercentage = isUnlimited
+    ? 0
+    : Math.min(
+        (productCount / (productLimit ?? 1)) * 100,
+        100
+      );
+
+  // ==========================================
+  // PRODUCT FORM STATES
+  // ==========================================
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -260,7 +313,9 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
         setCategoryId((current) => {
           if (
             current &&
-            categoryList.some((category) => category.id === current)
+            categoryList.some(
+              (category) => category.id === current
+            )
           ) {
             return current;
           }
@@ -285,6 +340,62 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
     };
 
     void fetchCategories();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [storeId, selectedStore?.id, storeLoading]);
+
+  // ==========================================
+  // FETCH PRODUCT COUNT
+  // ==========================================
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchProductCount = async () => {
+      if (storeLoading) return;
+
+      if (!selectedStore || selectedStore.id !== storeId) {
+        setProductCount(0);
+        setLoadingProductCount(false);
+        return;
+      }
+
+      try {
+        setLoadingProductCount(true);
+
+        const { count, error: countError } = await supabase
+          .from("products")
+          .select("id", {
+            count: "exact",
+            head: true,
+          })
+          .eq("store_id", storeId);
+
+        if (countError) throw countError;
+
+        if (!cancelled) {
+          setProductCount(count ?? 0);
+        }
+      } catch (err) {
+        console.error("Failed to fetch product count:", err);
+
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Unable to check product limit."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingProductCount(false);
+        }
+      }
+    };
+
+    void fetchProductCount();
 
     return () => {
       cancelled = true;
@@ -381,6 +492,23 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
       return;
     }
 
+    // Check product count before submission.
+    if (loadingProductCount) {
+      setError(
+        "Please wait while we check your product limit."
+      );
+      return;
+    }
+
+    if (isProductLimitReached) {
+      setError(
+        `Product limit reached. Your ${accountPlan} plan allows ${
+          productLimit
+        } products per store. Upgrade your plan to add more.`
+      );
+      return;
+    }
+
     if (!name.trim()) {
       setError("Product name is required.");
       return;
@@ -408,7 +536,9 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
       originalPrice !== "" &&
       Number(originalPrice) <= Number(price)
     ) {
-      setError("Original price should be higher than the selling price.");
+      setError(
+        "Original price should be higher than the selling price."
+      );
       return;
     }
 
@@ -481,7 +611,9 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
       if (productError) throw productError;
 
       if (!productData?.id) {
-        throw new Error("Product was created but its ID was not returned.");
+        throw new Error(
+          "Product was created but its ID was not returned."
+        );
       }
 
       // =====================================
@@ -503,7 +635,7 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
           .insert(sizePayload);
 
         if (sizeError) {
-          // Remove the product if its sizes could not be saved.
+          // Remove product if its sizes could not be saved.
           const { error: rollbackError } = await supabase
             .from("products")
             .delete()
@@ -535,11 +667,37 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
     } catch (err) {
       console.error("Failed to create product:", err);
 
-      setError(
+      const errorMessage =
         err instanceof Error
           ? err.message
-          : "Unable to create product."
-      );
+          : "Unable to create product.";
+
+      if (
+        errorMessage.toLowerCase().includes(
+          "product limit reached"
+        )
+      ) {
+        setError(
+          `You've reached your ${accountPlan} plan limit of ${
+            productLimit ?? "unlimited"
+          } products for this store. Upgrade your plan to add more.`
+        );
+
+        // Refresh product count after a rejected insertion.
+        const { count } = await supabase
+          .from("products")
+          .select("id", {
+            count: "exact",
+            head: true,
+          })
+          .eq("store_id", selectedStore.id);
+
+        if (count !== null && count !== undefined) {
+          setProductCount(count);
+        }
+      } else {
+        setError(errorMessage);
+      }
     } finally {
       setSaving(false);
     }
@@ -556,6 +714,7 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
           size={28}
           className="animate-spin text-orange-500 mb-3"
         />
+
         <p className="text-sm text-gray-500">
           Preparing product form...
         </p>
@@ -593,29 +752,191 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
     <div className="max-w-4xl mx-auto space-y-6">
       {/* HEADER */}
 
-      <div>
-        <button
-          type="button"
-          onClick={() =>
-            navigate(
-              `/dashboard/products?storeId=${encodeURIComponent(
-                selectedStore.id
-              )}`
-            )
-          }
-          className="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-orange-500 mb-5"
-        >
-          <ArrowLeft size={16} />
-          Back to Products
-        </button>
+      <div className="space-y-4">
+        <div>
+          <button
+            type="button"
+            onClick={() =>
+              navigate(
+                `/dashboard/products?storeId=${encodeURIComponent(
+                  selectedStore.id
+                )}`
+              )
+            }
+            className="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-orange-500 mb-5"
+          >
+            <ArrowLeft size={16} />
+            Back to Products
+          </button>
 
-        <h1 className="text-2xl md:text-3xl font-bold text-gray-900">
-          Create Product
-        </h1>
+          <h1 className="text-2xl md:text-3xl font-bold text-gray-900">
+            Create Product
+          </h1>
 
-        <p className="text-sm text-gray-500 mt-1">
-          Add a new product to {selectedStore.name}.
-        </p>
+          <p className="text-sm text-gray-500 mt-1">
+            Add a new product to {selectedStore.name}.
+          </p>
+        </div>
+
+        {/* ================================= */}
+        {/* PRODUCT USAGE */}
+        {/* ================================= */}
+
+        <section className="bg-white border border-gray-100 rounded-2xl p-5 md:p-6">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 bg-orange-50 rounded-xl flex items-center justify-center">
+                <Package
+                  size={21}
+                  className="text-orange-500"
+                />
+              </div>
+
+              <div>
+                <h2 className="font-bold text-gray-900">
+                  Product Usage
+                </h2>
+
+                <p className="text-xs text-gray-400 mt-1">
+                  {accountPlan.charAt(0).toUpperCase() +
+                    accountPlan.slice(1)}{" "}
+                  Plan · {selectedStore.name}
+                </p>
+              </div>
+            </div>
+
+            <div className="text-right">
+              {loadingProductCount ? (
+                <Loader2
+                  size={20}
+                  className="animate-spin text-orange-500"
+                />
+              ) : (
+                <p className="text-xl font-bold text-gray-900">
+                  {productCount}
+                  <span className="text-sm font-medium text-gray-400">
+                    {" "}
+                    / {isUnlimited ? "∞" : productLimit}
+                  </span>
+                </p>
+              )}
+
+              <p className="text-xs text-gray-400">
+                Products
+              </p>
+            </div>
+          </div>
+
+          {!loadingProductCount && (
+            <>
+              {/* PROGRESS BAR */}
+
+              {!isUnlimited && (
+                <div className="mt-5">
+                  <div className="h-2.5 bg-gray-100 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        isProductLimitReached
+                          ? "bg-red-500"
+                          : productUsagePercentage >= 80
+                            ? "bg-amber-500"
+                            : "bg-orange-500"
+                      }`}
+                      style={{
+                        width: `${productUsagePercentage}%`,
+                      }}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between mt-2">
+                    <p className="text-xs text-gray-400">
+                      {productUsagePercentage.toFixed(0)}% used
+                    </p>
+
+                    <p
+                      className={`text-xs font-semibold ${
+                        isProductLimitReached
+                          ? "text-red-500"
+                          : "text-gray-500"
+                      }`}
+                    >
+                      {remainingProducts} remaining
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* PLAN STATUS */}
+
+              {isUnlimited ? (
+                <div className="mt-4 flex items-center gap-2 bg-purple-50 border border-purple-100 rounded-xl p-3">
+                  <Crown
+                    size={17}
+                    className="text-purple-600"
+                  />
+
+                  <p className="text-xs font-medium text-purple-700">
+                    Your Pro plan includes unlimited products.
+                  </p>
+                </div>
+              ) : isProductLimitReached ? (
+                <div className="mt-4 flex items-start gap-3 bg-red-50 border border-red-100 rounded-xl p-4">
+                  <AlertCircle
+                    size={19}
+                    className="text-red-500 shrink-0 mt-0.5"
+                  />
+
+                  <div>
+                    <p className="text-sm font-bold text-red-700">
+                      Product limit reached
+                    </p>
+
+                    <p className="text-xs text-red-600 mt-1">
+                      Your {accountPlan} plan allows up to{" "}
+                      {productLimit} products per store. Upgrade
+                      your plan to add more products.
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(
+                          "/dashboard/settings/subscription"
+                        )
+                      }
+                      className="mt-3 inline-flex items-center gap-2 text-xs font-bold text-red-700 hover:text-red-900"
+                    >
+                      <Crown size={14} />
+                      View Subscription Plans
+                    </button>
+                  </div>
+                </div>
+              ) : remainingProducts !== null &&
+                remainingProducts <= 5 ? (
+                <div className="mt-4 flex items-center gap-2 bg-amber-50 border border-amber-100 rounded-xl p-3">
+                  <AlertCircle
+                    size={16}
+                    className="text-amber-600"
+                  />
+
+                  <p className="text-xs font-medium text-amber-700">
+                    You only have {remainingProducts} product
+                    {remainingProducts === 1 ? "" : "s"} remaining
+                    on your current plan.
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-4 flex items-center gap-2 text-xs text-green-600">
+                  <CheckCircle2 size={15} />
+                  <span>
+                    You can still add {remainingProducts} more
+                    products to this store.
+                  </span>
+                </div>
+              )}
+            </>
+          )}
+        </section>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
@@ -646,6 +967,7 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
             <h2 className="font-bold text-gray-900">
               Basic Information
             </h2>
+
             <p className="text-xs text-gray-400 mt-1">
               Provide the essential details of your product.
             </p>
@@ -720,6 +1042,7 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
             <h2 className="font-bold text-gray-900">
               Product Images
             </h2>
+
             <p className="text-xs text-gray-400 mt-1">
               Add a main image and optional additional images using image URLs.
             </p>
@@ -761,7 +1084,9 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
               onChange={(event) =>
                 setAdditionalImages(event.target.value)
               }
-              placeholder={"https://example.com/image-2.jpg\nhttps://example.com/image-3.jpg"}
+              placeholder={
+                "https://example.com/image-2.jpg\nhttps://example.com/image-3.jpg"
+              }
               className="w-full px-4 py-3 border border-gray-200 rounded-xl outline-none focus:border-orange-400 text-sm resize-y"
             />
 
@@ -772,6 +1097,7 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
 
           <div className="flex items-center gap-2 text-xs text-gray-400">
             <ImagePlus size={15} />
+
             <span>
               Image uploads can be connected to Supabase Storage next.
             </span>
@@ -782,7 +1108,10 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
 
         <section className="bg-white border border-gray-100 rounded-2xl p-5 md:p-7 space-y-5">
           <div>
-            <h2 className="font-bold text-gray-900">Pricing</h2>
+            <h2 className="font-bold text-gray-900">
+              Pricing
+            </h2>
+
             <p className="text-xs text-gray-400 mt-1">
               Set your product's selling price and optional original price.
             </p>
@@ -922,7 +1251,10 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
 
         <section className="bg-white border border-gray-100 rounded-2xl p-5 md:p-7 space-y-5">
           <div>
-            <h2 className="font-bold text-gray-900">Inventory</h2>
+            <h2 className="font-bold text-gray-900">
+              Inventory
+            </h2>
+
             <p className="text-xs text-gray-400 mt-1">
               Manage stock and product availability.
             </p>
@@ -934,7 +1266,10 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
               checked={trackInventory}
               onChange={(event) => {
                 setTrackInventory(event.target.checked);
-                if (!event.target.checked) setStock("");
+
+                if (!event.target.checked) {
+                  setStock("");
+                }
               }}
               className="mt-1 accent-orange-500"
             />
@@ -1039,6 +1374,8 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
             type="submit"
             disabled={
               saving ||
+              loadingProductCount ||
+              isProductLimitReached ||
               categories.length === 0 ||
               !categoryId
             }
@@ -1046,8 +1383,24 @@ const formConfig = PRODUCT_FORM_CONFIG[industry];
           >
             {saving ? (
               <>
-                <Loader2 size={17} className="animate-spin" />
+                <Loader2
+                  size={17}
+                  className="animate-spin"
+                />
                 Saving Product...
+              </>
+            ) : loadingProductCount ? (
+              <>
+                <Loader2
+                  size={17}
+                  className="animate-spin"
+                />
+                Checking Product Limit...
+              </>
+            ) : isProductLimitReached ? (
+              <>
+                <Crown size={17} />
+                Product Limit Reached
               </>
             ) : (
               "Create Product"

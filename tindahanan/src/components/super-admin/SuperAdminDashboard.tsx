@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import {
   LayoutDashboard,
@@ -38,7 +37,8 @@ type Section =
   | "reports";
 
 type StoreStatus = "active" | "inactive" | "suspended";
-type StorePlan = "starter" | "pro";
+type StorePlan = "free" | "starter" | "pro";
+type SubscriptionStatus = "active" | "cancelled" | "expired";
 type ReportStatus = "pending" | "reviewing" | "resolved" | "dismissed";
 
 interface Profile {
@@ -74,9 +74,15 @@ interface OwnerRecord extends Profile {
   stores: StoreRecord[];
 }
 
-interface StoreChanges {
-  status?: StoreStatus;
-  plan?: StorePlan;
+interface AccountSubscriptionRecord {
+  id: string;
+  owner_id: string;
+  plan: StorePlan;
+  status: SubscriptionStatus;
+  price: number;
+  billing_cycle: "monthly" | "yearly" | null;
+  started_at: string | null;
+  expires_at: string | null;
 }
 
 interface ReportRecord {
@@ -105,6 +111,12 @@ const navigation = [
   { id: "reports" as Section, label: "Reports", icon: Flag },
 ];
 
+const PLAN_LIMITS: Record<StorePlan, number> = {
+  free: 1,
+  starter: 3,
+  pro: 10,
+};
+
 const formatDate = (date: string | null) => {
   if (!date) return "—";
 
@@ -124,17 +136,31 @@ const formatDateTime = (date: string | null) => {
   });
 };
 
+const formatPrice = (price: number) =>
+  new Intl.NumberFormat("en-PH", {
+    style: "currency",
+    currency: "PHP",
+    maximumFractionDigits: 2,
+  }).format(price || 0);
+
 const StatusBadge = ({ status }: { status: string }) => {
   const styles: Record<string, string> = {
     active: "bg-green-50 text-green-700 border-green-200",
     inactive: "bg-gray-100 text-gray-600 border-gray-200",
     suspended: "bg-red-50 text-red-700 border-red-200",
+
+    free: "bg-blue-50 text-blue-700 border-blue-200",
     starter: "bg-gray-100 text-gray-700 border-gray-200",
     pro: "bg-amber-50 text-amber-700 border-amber-200",
+
     pending: "bg-amber-50 text-amber-700 border-amber-200",
     reviewing: "bg-blue-50 text-blue-700 border-blue-200",
     resolved: "bg-green-50 text-green-700 border-green-200",
     dismissed: "bg-gray-100 text-gray-600 border-gray-200",
+
+    cancelled: "bg-orange-50 text-orange-700 border-orange-200",
+    expired: "bg-red-50 text-red-700 border-red-200",
+    missing: "bg-gray-100 text-gray-500 border-gray-200",
   };
 
   return (
@@ -143,7 +169,7 @@ const StatusBadge = ({ status }: { status: string }) => {
         styles[status] || styles.inactive
       }`}
     >
-      {status.replace("_", " ")}
+      {status.replace(/_/g, " ")}
     </span>
   );
 };
@@ -162,6 +188,9 @@ function SuperAdminDashboard() {
   const [stores, setStores] = useState<StoreRecord[]>([]);
   const [products, setProducts] = useState<ProductRecord[]>([]);
   const [reports, setReports] = useState<ReportRecord[]>([]);
+  const [accountSubscriptions, setAccountSubscriptions] = useState<
+    AccountSubscriptionRecord[]
+  >([]);
 
   const [search, setSearch] = useState("");
   const [reportFilter, setReportFilter] = useState<"all" | ReportStatus>("all");
@@ -171,7 +200,11 @@ function SuperAdminDashboard() {
   const [adminId, setAdminId] = useState<string | null>(null);
 
   const [updatingStoreId, setUpdatingStoreId] = useState<string | null>(null);
+  const [updatingAccountId, setUpdatingAccountId] = useState<string | null>(
+    null
+  );
   const [updatingReportId, setUpdatingReportId] = useState<string | null>(null);
+
   const [reportNotes, setReportNotes] = useState<Record<string, string>>({});
 
   const loadDashboard = async (isRefresh = false) => {
@@ -221,6 +254,7 @@ function SuperAdminDashboard() {
       const [
         profilesResult,
         storesResult,
+        subscriptionsResult,
         reportsResult,
         productsResult,
       ] = await Promise.all([
@@ -237,24 +271,32 @@ function SuperAdminDashboard() {
           .order("created_at", { ascending: false }),
 
         supabase
+          .from("account_subscriptions")
+          .select(
+            "id, owner_id, plan, status, price, billing_cycle, started_at, expires_at"
+          ),
+
+        supabase
           .from("reports")
           .select(
             "id, target_type, store_id, product_id, reporter_id, reporter_email, reason, description, evidence_url, status, admin_notes, reviewed_by, reviewed_at, created_at, updated_at"
           )
           .order("created_at", { ascending: false }),
 
-        supabase
-          .from("products")
-          .select("id, store_id, name"),
+        supabase.from("products").select("id, store_id, name"),
       ]);
 
       if (profilesResult.error) throw profilesResult.error;
       if (storesResult.error) throw storesResult.error;
+      if (subscriptionsResult.error) throw subscriptionsResult.error;
       if (reportsResult.error) throw reportsResult.error;
       if (productsResult.error) throw productsResult.error;
 
       setProfiles((profilesResult.data || []) as Profile[]);
       setStores((storesResult.data || []) as StoreRecord[]);
+      setAccountSubscriptions(
+        (subscriptionsResult.data || []) as AccountSubscriptionRecord[]
+      );
       setProducts((productsResult.data || []) as ProductRecord[]);
 
       const loadedReports = (reportsResult.data || []) as ReportRecord[];
@@ -298,24 +340,41 @@ function SuperAdminDashboard() {
       }));
   }, [profiles, stores]);
 
+  const getOwnerSubscription = (ownerId: string) =>
+    accountSubscriptions.find((subscription) => subscription.owner_id === ownerId);
+
+  const getOwnerPlan = (ownerId: string): StorePlan =>
+    getOwnerSubscription(ownerId)?.plan || "free";
+
   const activeStores = stores.filter(
     (store) => store.status === "active"
   ).length;
 
-  const inactiveStores = stores.filter(
-    (store) => store.status === "inactive"
+
+
+  // ACCOUNT-LEVEL SUBSCRIPTION COUNTS
+  const freeAccounts = accountSubscriptions.filter(
+    (subscription) => subscription.plan === "free"
   ).length;
 
-  const suspendedStores = stores.filter(
-    (store) => store.status === "suspended"
+  const starterAccounts = accountSubscriptions.filter(
+    (subscription) => subscription.plan === "starter"
   ).length;
 
-  const starterStores = stores.filter(
-    (store) => store.plan === "starter"
+  const proAccounts = accountSubscriptions.filter(
+    (subscription) => subscription.plan === "pro"
   ).length;
 
-  const proStores = stores.filter(
-    (store) => store.plan === "pro"
+  const activeSubscriptions = accountSubscriptions.filter(
+    (subscription) => subscription.status === "active"
+  ).length;
+
+  const cancelledSubscriptions = accountSubscriptions.filter(
+    (subscription) => subscription.status === "cancelled"
+  ).length;
+
+  const expiredSubscriptions = accountSubscriptions.filter(
+    (subscription) => subscription.status === "expired"
   ).length;
 
   const pendingReports = reports.filter(
@@ -398,22 +457,16 @@ function SuperAdminDashboard() {
     window.location.href = "/login";
   };
 
+  // STORE STATUS ONLY. Account plans are managed separately.
   const updateStore = async (
     storeId: string,
-    changes: StoreChanges
+    newStatus: StoreStatus
   ) => {
     const store = stores.find((item) => item.id === storeId);
     if (!store) return;
 
-    const changeDescription = [
-      changes.status ? `status to "${changes.status}"` : "",
-      changes.plan ? `plan to "${changes.plan}"` : "",
-    ]
-      .filter(Boolean)
-      .join(" and ");
-
     const confirmed = window.confirm(
-      `Are you sure you want to update "${store.name}" ${changeDescription}?`
+      `Are you sure you want to update "${store.name}" status to "${newStatus}"?`
     );
 
     if (!confirmed) return;
@@ -427,14 +480,15 @@ function SuperAdminDashboard() {
         "admin_update_store",
         {
           p_store_id: storeId,
-          p_status: changes.status ?? null,
-          p_plan: changes.plan ?? null,
+          p_status: newStatus,
+          // Keep the existing RPC signature, but never change the legacy store plan.
+          p_plan: null,
         }
       );
 
       if (updateError) throw updateError;
 
-      setSuccess(`${store.name} was successfully updated.`);
+      setSuccess(`${store.name} status was successfully updated.`);
       await loadDashboard(true);
     } catch (err) {
       console.error("Store update error:", err);
@@ -444,6 +498,59 @@ function SuperAdminDashboard() {
       );
     } finally {
       setUpdatingStoreId(null);
+    }
+  };
+
+  // ACCOUNT-LEVEL PLAN UPDATE
+  const updateAccountPlan = async (
+    ownerId: string,
+    newPlan: StorePlan
+  ) => {
+    const owner = profiles.find((profile) => profile.id === ownerId);
+    const ownerName = owner?.full_name || "this account";
+
+    const existingSubscription = getOwnerSubscription(ownerId);
+    const oldPlan = existingSubscription?.plan || "missing";
+
+    const confirmed = window.confirm(
+      `Change ${ownerName}'s account plan from "${oldPlan}" to "${newPlan}"?\n\n` +
+        `Store allowance: ${PLAN_LIMITS[newPlan]} ${
+          PLAN_LIMITS[newPlan] === 1 ? "store" : "stores"
+        }.`
+    );
+
+    if (!confirmed) return;
+
+    setUpdatingAccountId(ownerId);
+    setError("");
+    setSuccess("");
+
+    try {
+      const { error: updateError } = await supabase.rpc(
+        "admin_update_account_plan",
+        {
+          p_owner_id: ownerId,
+          p_plan: newPlan,
+        }
+      );
+
+      if (updateError) throw updateError;
+
+      setSuccess(
+        `${ownerName}'s account plan was successfully changed to ${newPlan}.`
+      );
+
+      await loadDashboard(true);
+    } catch (err) {
+      console.error("Account plan update error:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to update this account's plan."
+      );
+    } finally {
+      setUpdatingAccountId(null);
     }
   };
 
@@ -672,9 +779,7 @@ function SuperAdminDashboard() {
                   </span>
                 )}
 
-                {active && (
-                  <ChevronRight size={16} className="ml-auto" />
-                )}
+                {active && <ChevronRight size={16} className="ml-auto" />}
               </button>
             );
           })}
@@ -781,7 +886,9 @@ function SuperAdminDashboard() {
                 <div className="xl:col-span-2 bg-white rounded-2xl border border-gray-200 p-5">
                   <div className="flex items-center justify-between mb-5">
                     <div>
-                      <h3 className="font-bold text-gray-900">Recent Store Owners</h3>
+                      <h3 className="font-bold text-gray-900">
+                        Recent Store Owners
+                      </h3>
                       <p className="text-xs text-gray-400 mt-1">
                         Owners with at least one store
                       </p>
@@ -800,15 +907,22 @@ function SuperAdminDashboard() {
                   ) : (
                     <div className="divide-y divide-gray-100">
                       {owners.slice(0, 5).map((owner) => (
-                        <div key={owner.id} className="py-3 flex items-center gap-3">
-                          <Avatar name={owner.full_name || "Owner"} image={owner.avatar_url} />
+                        <div
+                          key={owner.id}
+                          className="py-3 flex items-center gap-3"
+                        >
+                          <Avatar
+                            name={owner.full_name || "Owner"}
+                            image={owner.avatar_url}
+                          />
 
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-semibold text-gray-800 truncate">
                               {owner.full_name || "Unnamed Owner"}
                             </p>
                             <p className="text-xs text-gray-400">
-                              {owner.stores.length} {owner.stores.length === 1 ? "store" : "stores"}
+                              {owner.stores.length}{" "}
+                              {owner.stores.length === 1 ? "store" : "stores"}
                             </p>
                           </div>
 
@@ -822,18 +936,40 @@ function SuperAdminDashboard() {
                 </div>
 
                 <div className="bg-white rounded-2xl border border-gray-200 p-5">
-                  <h3 className="font-bold text-gray-900">Subscription Breakdown</h3>
+                  <h3 className="font-bold text-gray-900">
+                    Account Subscription Breakdown
+                  </h3>
                   <p className="text-xs text-gray-400 mt-1 mb-6">
-                    Stores by current plan
+                    Owners by account plan
                   </p>
 
-                  <PlanBar label="Pro" count={proStores} total={stores.length} color="bg-amber-500" />
-                  <PlanBar label="Starter" count={starterStores} total={stores.length} color="bg-green-700" />
+                  <PlanBar
+                    label="Pro"
+                    count={proAccounts}
+                    total={accountSubscriptions.length}
+                    color="bg-amber-500"
+                  />
+                  <PlanBar
+                    label="Starter"
+                    count={starterAccounts}
+                    total={accountSubscriptions.length}
+                    color="bg-green-700"
+                  />
+                  <PlanBar
+                    label="Free"
+                    count={freeAccounts}
+                    total={accountSubscriptions.length}
+                    color="bg-blue-500"
+                  />
 
                   <div className="border-t border-gray-100 mt-6 pt-5 space-y-3">
-                    <SummaryRow label="Active" value={activeStores} />
-                    <SummaryRow label="Inactive" value={inactiveStores} />
-                    <SummaryRow label="Suspended" value={suspendedStores} />
+                    <SummaryRow label="Active subscriptions" value={activeSubscriptions} />
+                    <SummaryRow label="Cancelled subscriptions" value={cancelledSubscriptions} />
+                    <SummaryRow label="Expired subscriptions" value={expiredSubscriptions} />
+                    <SummaryRow
+                      label="Missing subscription records"
+                      value={Math.max(owners.length - accountSubscriptions.length, 0)}
+                    />
                   </div>
                 </div>
               </div>
@@ -860,7 +996,9 @@ function SuperAdminDashboard() {
               <div className="bg-white rounded-2xl border border-gray-200 p-5">
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <h3 className="font-bold text-gray-900">Report Overview</h3>
+                    <h3 className="font-bold text-gray-900">
+                      Report Overview
+                    </h3>
                     <p className="text-xs text-gray-400 mt-1">
                       Customer-submitted reports
                     </p>
@@ -888,108 +1026,182 @@ function SuperAdminDashboard() {
           {section === "owners" && (
             <div className="space-y-5">
               <div>
-                <h1 className="text-2xl font-bold text-gray-900">Store Owners</h1>
+                <h1 className="text-2xl font-bold text-gray-900">
+                  Store Owners
+                </h1>
                 <p className="text-sm text-gray-500 mt-1">
                   View every owner and the stores registered under their account.
                 </p>
               </div>
 
-              <SearchBox value={search} onChange={setSearch} placeholder="Search owner or store..." />
+              <SearchBox
+                value={search}
+                onChange={setSearch}
+                placeholder="Search owner or store..."
+              />
 
               <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
                 <div className="p-4 border-b border-gray-100 flex justify-between">
                   <span className="font-semibold text-sm">All Owners</span>
-                  <span className="text-xs text-gray-400">{filteredOwners.length} owners</span>
+                  <span className="text-xs text-gray-400">
+                    {filteredOwners.length} owners
+                  </span>
                 </div>
 
                 {filteredOwners.length === 0 ? (
                   <EmptyState message="No matching owners found." />
                 ) : (
                   <div className="divide-y divide-gray-100">
-                    {filteredOwners.map((owner) => (
-                      <div key={owner.id}>
-                        <button
-                          onClick={() =>
-                            setSelectedOwner(selectedOwner === owner.id ? null : owner.id)
-                          }
-                          className="w-full p-4 flex items-center gap-3 text-left hover:bg-gray-50"
-                        >
-                          <Avatar name={owner.full_name || "Owner"} image={owner.avatar_url} />
+                    {filteredOwners.map((owner) => {
+                      const subscription = getOwnerSubscription(owner.id);
+                      const accountPlan = getOwnerPlan(owner.id);
 
-                          <div className="flex-1 min-w-0">
-                            <p className="font-semibold text-sm text-gray-900">
-                              {owner.full_name || "Unnamed Owner"}
-                            </p>
-                            <p className="text-xs text-gray-400">
-                              {owner.phone || "No phone number"}
-                            </p>
-                          </div>
+                      return (
+                        <div key={owner.id}>
+                          <button
+                            onClick={() =>
+                              setSelectedOwner(
+                                selectedOwner === owner.id ? null : owner.id
+                              )
+                            }
+                            className="w-full p-4 flex items-center gap-3 text-left hover:bg-gray-50"
+                          >
+                            <Avatar
+                              name={owner.full_name || "Owner"}
+                              image={owner.avatar_url}
+                            />
 
-                          <div className="text-right mr-2">
-                            <p className="text-sm font-bold text-gray-800">{owner.stores.length}</p>
-                            <p className="text-[10px] text-gray-400">STORES</p>
-                          </div>
-
-                          <ChevronRight
-                            size={18}
-                            className={`text-gray-400 transition ${selectedOwner === owner.id ? "rotate-90" : ""}`}
-                          />
-                        </button>
-
-                        {selectedOwner === owner.id && (
-                          <div className="bg-gray-50 px-5 py-4 border-t border-gray-100">
-                            <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-gray-500 mb-4">
-                              <span className="flex items-center gap-1.5">
-                                <CalendarDays size={14} />
-                                Joined {formatDate(owner.created_at)}
-                              </span>
-
-                              {owner.phone && (
-                                <span className="flex items-center gap-1.5">
-                                  <Phone size={14} />
-                                  {owner.phone}
-                                </span>
-                              )}
+                            <div className="flex-1 min-w-0">
+                              <p className="font-semibold text-sm text-gray-900">
+                                {owner.full_name || "Unnamed Owner"}
+                              </p>
+                              <p className="text-xs text-gray-400">
+                                {owner.phone || "No phone number"}
+                              </p>
                             </div>
 
-                            <p className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">
-                              Registered Stores
-                            </p>
+                            <div className="hidden sm:block">
+                              <StatusBadge status={accountPlan} />
+                            </div>
 
-                            <div className="space-y-2">
-                              {owner.stores.map((store) => (
-                                <div key={store.id} className="bg-white border border-gray-200 rounded-xl p-3 flex flex-wrap items-center gap-3">
-                                  {store.logo ? (
-                                    <img src={store.logo} alt="" className="w-10 h-10 rounded-lg object-cover" />
-                                  ) : (
-                                    <div className="w-10 h-10 rounded-lg bg-green-50 flex items-center justify-center">
-                                      <Store size={18} className="text-green-800" />
+                            <div className="text-right mr-2">
+                              <p className="text-sm font-bold text-gray-800">
+                                {owner.stores.length}
+                              </p>
+                              <p className="text-[10px] text-gray-400">
+                                STORES
+                              </p>
+                            </div>
+
+                            <ChevronRight
+                              size={18}
+                              className={`text-gray-400 transition ${
+                                selectedOwner === owner.id ? "rotate-90" : ""
+                              }`}
+                            />
+                          </button>
+
+                          {selectedOwner === owner.id && (
+                            <div className="bg-gray-50 px-5 py-4 border-t border-gray-100">
+                              <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-gray-500 mb-4">
+                                <span className="flex items-center gap-1.5">
+                                  <CalendarDays size={14} />
+                                  Joined {formatDate(owner.created_at)}
+                                </span>
+
+                                {owner.phone && (
+                                  <span className="flex items-center gap-1.5">
+                                    <Phone size={14} />
+                                    {owner.phone}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="bg-white border border-gray-200 rounded-xl p-4 mb-4">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                  <div>
+                                    <p className="text-xs font-bold uppercase tracking-wider text-gray-400">
+                                      Account Subscription
+                                    </p>
+                                    <div className="flex items-center gap-2 mt-2">
+                                      <StatusBadge status={accountPlan} />
+                                      <StatusBadge
+                                        status={
+                                          subscription?.status || "missing"
+                                        }
+                                      />
                                     </div>
-                                  )}
-
-                                  <div className="flex-1 min-w-0">
-                                    <p className="font-semibold text-sm text-gray-800">{store.name}</p>
-                                    <p className="text-xs text-gray-400">/t/{store.slug}</p>
                                   </div>
 
-                                  <StatusBadge status={store.plan} />
-                                  <StatusBadge status={store.status} />
-
-                                  <a
-                                    href={`/t/${store.slug}`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="text-xs text-green-800 font-semibold hover:underline"
-                                  >
-                                    View Store
-                                  </a>
+                                  <div className="text-right">
+                                    <p className="text-xs text-gray-400">
+                                      Store allowance
+                                    </p>
+                                    <p className="text-sm font-bold text-gray-800">
+                                      {owner.stores.length} /{" "}
+                                      {PLAN_LIMITS[accountPlan]} stores
+                                    </p>
+                                  </div>
                                 </div>
-                              ))}
+
+                                <p className="text-xs text-gray-500 mt-3">
+                                  Manage the account plan in the Subscriptions
+                                  section.
+                                </p>
+                              </div>
+
+                              <p className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">
+                                Registered Stores
+                              </p>
+
+                              <div className="space-y-2">
+                                {owner.stores.map((store) => (
+                                  <div
+                                    key={store.id}
+                                    className="bg-white border border-gray-200 rounded-xl p-3 flex flex-wrap items-center gap-3"
+                                  >
+                                    {store.logo ? (
+                                      <img
+                                        src={store.logo}
+                                        alt=""
+                                        className="w-10 h-10 rounded-lg object-cover"
+                                      />
+                                    ) : (
+                                      <div className="w-10 h-10 rounded-lg bg-green-50 flex items-center justify-center">
+                                        <Store
+                                          size={18}
+                                          className="text-green-800"
+                                        />
+                                      </div>
+                                    )}
+
+                                    <div className="flex-1 min-w-0">
+                                      <p className="font-semibold text-sm text-gray-800">
+                                        {store.name}
+                                      </p>
+                                      <p className="text-xs text-gray-400">
+                                        /t/{store.slug}
+                                      </p>
+                                    </div>
+
+                                    <StatusBadge status={store.status} />
+
+                                    <a
+                                      href={`/t/${store.slug}`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="text-xs text-green-800 font-semibold hover:underline"
+                                    >
+                                      View Store
+                                    </a>
+                                  </div>
+                                ))}
+                              </div>
                             </div>
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1000,18 +1212,28 @@ function SuperAdminDashboard() {
           {section === "stores" && (
             <div className="space-y-5">
               <div>
-                <h1 className="text-2xl font-bold text-gray-900">All Stores</h1>
+                <h1 className="text-2xl font-bold text-gray-900">
+                  All Stores
+                </h1>
                 <p className="text-sm text-gray-500 mt-1">
                   Monitor and manage every store registered on MineYu.
+                  Store status is managed individually; account plans are
+                  managed under Subscriptions.
                 </p>
               </div>
 
-              <SearchBox value={search} onChange={setSearch} placeholder="Search store or owner..." />
+              <SearchBox
+                value={search}
+                onChange={setSearch}
+                placeholder="Search store or owner..."
+              />
 
               <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
                 <div className="p-4 border-b border-gray-100 flex justify-between">
                   <span className="font-semibold text-sm">Store Directory</span>
-                  <span className="text-xs text-gray-400">{filteredStores.length} stores</span>
+                  <span className="text-xs text-gray-400">
+                    {filteredStores.length} stores
+                  </span>
                 </div>
 
                 <StoreTable
@@ -1028,28 +1250,75 @@ function SuperAdminDashboard() {
           {section === "subscriptions" && (
             <div className="space-y-5">
               <div>
-                <h1 className="text-2xl font-bold text-gray-900">Subscriptions</h1>
+                <h1 className="text-2xl font-bold text-gray-900">
+                  Account Subscriptions
+                </h1>
                 <p className="text-sm text-gray-500 mt-1">
-                  Review and manage each store's current MineYu plan.
+                  Manage each owner's MineYu account plan. A plan applies to
+                  all stores owned by that account.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <StatCard label="Starter Stores" value={starterStores} icon={Building2} color="green" />
-                <StatCard label="Pro Stores" value={proStores} icon={Crown} color="amber" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <StatCard
+                  label="Free Accounts"
+                  value={freeAccounts}
+                  icon={Store}
+                  color="blue"
+                />
+                <StatCard
+                  label="Starter Accounts"
+                  value={starterAccounts}
+                  icon={Building2}
+                  color="green"
+                />
+                <StatCard
+                  label="Pro Accounts"
+                  value={proAccounts}
+                  icon={Crown}
+                  color="amber"
+                />
+                <StatCard
+                  label="Active Subscriptions"
+                  value={activeSubscriptions}
+                  icon={CheckCircle2}
+                  color="emerald"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <ReportCount
+                  label="Cancelled subscriptions"
+                  value={cancelledSubscriptions}
+                />
+                <ReportCount
+                  label="Expired subscriptions"
+                  value={expiredSubscriptions}
+                />
+                <ReportCount
+                  label="Owners without subscription records"
+                  value={Math.max(
+                    owners.length - accountSubscriptions.length,
+                    0
+                  )}
+                />
               </div>
 
               <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
                 <div className="p-4 border-b border-gray-100">
-                  <h3 className="font-semibold text-sm">Subscription Directory</h3>
+                  <h3 className="font-semibold text-sm">
+                    Account Subscription Directory
+                  </h3>
+                  <p className="text-xs text-gray-400 mt-1">
+                    Change the account plan to update the owner's store limit.
+                  </p>
                 </div>
 
-                <StoreTable
-                  stores={stores}
-                  profiles={profiles}
-                  showPlan
-                  onUpdateStore={updateStore}
-                  updatingStoreId={updatingStoreId}
+                <AccountSubscriptionTable
+                  owners={owners}
+                  subscriptions={accountSubscriptions}
+                  updatingAccountId={updatingAccountId}
+                  onUpdatePlan={updateAccountPlan}
                 />
               </div>
             </div>
@@ -1059,7 +1328,9 @@ function SuperAdminDashboard() {
           {section === "reports" && (
             <div className="space-y-6">
               <div>
-                <h1 className="text-2xl font-bold text-gray-900">Customer Reports</h1>
+                <h1 className="text-2xl font-bold text-gray-900">
+                  Customer Reports
+                </h1>
                 <p className="text-sm text-gray-500 mt-1">
                   Review reports submitted against MineYu stores and products.
                 </p>
@@ -1090,7 +1361,9 @@ function SuperAdminDashboard() {
                   <select
                     value={reportFilter}
                     onChange={(event) =>
-                      setReportFilter(event.target.value as "all" | ReportStatus)
+                      setReportFilter(
+                        event.target.value as "all" | ReportStatus
+                      )
                     }
                     className="w-full md:w-48 pl-9 pr-4 py-3 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:border-green-800"
                   >
@@ -1105,7 +1378,11 @@ function SuperAdminDashboard() {
 
               <div className="flex items-center justify-between">
                 <p className="text-sm text-gray-500">
-                  Showing <strong className="text-gray-800">{filteredReports.length}</strong> reports
+                  Showing{" "}
+                  <strong className="text-gray-800">
+                    {filteredReports.length}
+                  </strong>{" "}
+                  reports
                 </p>
 
                 <button
@@ -1121,7 +1398,13 @@ function SuperAdminDashboard() {
 
               {filteredReports.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-gray-200">
-                  <EmptyState message={reports.length === 0 ? "No customer reports have been submitted yet." : "No reports match your filters."} />
+                  <EmptyState
+                    message={
+                      reports.length === 0
+                        ? "No customer reports have been submitted yet."
+                        : "No reports match your filters."
+                    }
+                  />
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -1207,7 +1490,8 @@ function SuperAdminDashboard() {
                               {report.target_type === "product" ? (
                                 <>
                                   <p className="text-sm font-semibold text-gray-800 mt-1">
-                                    {product?.name || "Product information unavailable"}
+                                    {product?.name ||
+                                      "Product information unavailable"}
                                   </p>
 
                                   <p className="text-xs text-gray-500 mt-1">
@@ -1215,7 +1499,8 @@ function SuperAdminDashboard() {
                                   </p>
 
                                   <p className="text-[10px] text-gray-400 mt-2 font-mono break-all">
-                                    {report.product_id || "Product ID unavailable"}
+                                    {report.product_id ||
+                                      "Product ID unavailable"}
                                   </p>
                                 </>
                               ) : (
@@ -1271,7 +1556,9 @@ function SuperAdminDashboard() {
                               </p>
 
                               <p className="text-xs text-gray-500">
-                                Evidence is attached to this report. Private evidence access is not enabled in this dashboard yet.
+                                Evidence is attached to this report. Private
+                                evidence access is not enabled in this dashboard
+                                yet.
                               </p>
                             </div>
                           )}
@@ -1282,7 +1569,11 @@ function SuperAdminDashboard() {
                             </label>
 
                             <textarea
-                              value={reportNotes[report.id] ?? report.admin_notes ?? ""}
+                              value={
+                                reportNotes[report.id] ??
+                                report.admin_notes ??
+                                ""
+                              }
                               onChange={(event) =>
                                 setReportNotes((previous) => ({
                                   ...previous,
@@ -1303,7 +1594,10 @@ function SuperAdminDashboard() {
                                 className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                               >
                                 {updating ? (
-                                  <Loader2 size={14} className="animate-spin" />
+                                  <Loader2
+                                    size={14}
+                                    className="animate-spin"
+                                  />
                                 ) : (
                                   <Save size={14} />
                                 )}
@@ -1320,8 +1614,12 @@ function SuperAdminDashboard() {
                             <div className="flex flex-wrap gap-2">
                               <button
                                 type="button"
-                                onClick={() => updateReport(report, "reviewing")}
-                                disabled={updating || report.status === "reviewing"}
+                                onClick={() =>
+                                  updateReport(report, "reviewing")
+                                }
+                                disabled={
+                                  updating || report.status === "reviewing"
+                                }
                                 className="inline-flex items-center gap-2 rounded-xl bg-blue-50 border border-blue-100 px-3 py-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-40"
                               >
                                 <Eye size={14} />
@@ -1330,8 +1628,12 @@ function SuperAdminDashboard() {
 
                               <button
                                 type="button"
-                                onClick={() => updateReport(report, "resolved")}
-                                disabled={updating || report.status === "resolved"}
+                                onClick={() =>
+                                  updateReport(report, "resolved")
+                                }
+                                disabled={
+                                  updating || report.status === "resolved"
+                                }
                                 className="inline-flex items-center gap-2 rounded-xl bg-green-50 border border-green-100 px-3 py-2.5 text-xs font-semibold text-green-700 hover:bg-green-100 disabled:opacity-40"
                               >
                                 <CheckCircle2 size={14} />
@@ -1340,8 +1642,12 @@ function SuperAdminDashboard() {
 
                               <button
                                 type="button"
-                                onClick={() => updateReport(report, "dismissed")}
-                                disabled={updating || report.status === "dismissed"}
+                                onClick={() =>
+                                  updateReport(report, "dismissed")
+                                }
+                                disabled={
+                                  updating || report.status === "dismissed"
+                                }
                                 className="inline-flex items-center gap-2 rounded-xl bg-gray-100 border border-gray-200 px-3 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-200 disabled:opacity-40"
                               >
                                 <X size={14} />
@@ -1351,7 +1657,9 @@ function SuperAdminDashboard() {
                               {report.status !== "pending" && (
                                 <button
                                   type="button"
-                                  onClick={() => updateReport(report, "pending")}
+                                  onClick={() =>
+                                    updateReport(report, "pending")
+                                  }
                                   disabled={updating}
                                   className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-700 hover:bg-amber-100 disabled:opacity-40"
                                 >
@@ -1362,7 +1670,10 @@ function SuperAdminDashboard() {
 
                               {updating && (
                                 <span className="inline-flex items-center gap-2 text-xs text-gray-500">
-                                  <Loader2 size={14} className="animate-spin" />
+                                  <Loader2
+                                    size={14}
+                                    className="animate-spin"
+                                  />
                                   Saving...
                                 </span>
                               )}
@@ -1370,7 +1681,8 @@ function SuperAdminDashboard() {
 
                             {report.reviewed_at && (
                               <p className="text-[11px] text-gray-400 mt-3">
-                                Last reviewed: {formatDateTime(report.reviewed_at)}
+                                Last reviewed:{" "}
+                                {formatDateTime(report.reviewed_at)}
                               </p>
                             )}
                           </div>
@@ -1390,7 +1702,13 @@ function SuperAdminDashboard() {
 
 /* REUSABLE COMPONENTS */
 
-function ReportCount({ label, value }: { label: string; value: number }) {
+function ReportCount({
+  label,
+  value,
+}: {
+  label: string;
+  value: number;
+}) {
   return (
     <div className="bg-white rounded-2xl border border-gray-200 p-4">
       <p className="text-xs text-gray-500">{label}</p>
@@ -1423,7 +1741,9 @@ function StatCard({
     <div className="bg-white rounded-2xl border border-gray-200 p-5">
       <div className="flex items-center justify-between">
         <p className="text-sm text-gray-500">{label}</p>
-        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${colors[color]}`}>
+        <div
+          className={`w-10 h-10 rounded-xl flex items-center justify-center ${colors[color]}`}
+        >
           <Icon size={20} />
         </div>
       </div>
@@ -1528,24 +1848,27 @@ function SummaryRow({
   value: number;
 }) {
   return (
-    <div className="flex justify-between text-sm">
+    <div className="flex justify-between text-sm gap-3">
       <span className="text-gray-500">{label}</span>
       <span className="font-semibold text-gray-800">{value}</span>
     </div>
   );
 }
 
+/* STORE TABLE: STATUS ONLY */
+
 function StoreTable({
   stores,
   profiles,
-  showPlan = false,
   onUpdateStore,
   updatingStoreId,
 }: {
   stores: StoreRecord[];
   profiles: Profile[];
-  showPlan?: boolean;
-  onUpdateStore: (storeId: string, changes: StoreChanges) => Promise<void>;
+  onUpdateStore: (
+    storeId: string,
+    newStatus: StoreStatus
+  ) => Promise<void>;
   updatingStoreId: string | null;
 }) {
   if (stores.length === 0) {
@@ -1560,11 +1883,6 @@ function StoreTable({
             <th className="px-5 py-3 font-semibold">Store</th>
             <th className="px-5 py-3 font-semibold">Owner</th>
             <th className="px-5 py-3 font-semibold">Status</th>
-
-            {showPlan && (
-              <th className="px-5 py-3 font-semibold">Plan</th>
-            )}
-
             <th className="px-5 py-3 font-semibold">Created</th>
             <th className="px-5 py-3 font-semibold">Link</th>
             <th className="px-5 py-3 font-semibold">Manage</th>
@@ -1619,12 +1937,6 @@ function StoreTable({
                   <StatusBadge status={store.status} />
                 </td>
 
-                {showPlan && (
-                  <td className="px-5 py-4">
-                    <StatusBadge status={store.plan} />
-                  </td>
-                )}
-
                 <td className="px-5 py-4 text-xs text-gray-500 whitespace-nowrap">
                   {formatDate(store.created_at)}
                 </td>
@@ -1650,9 +1962,10 @@ function StoreTable({
                       value={store.status}
                       disabled={updating}
                       onChange={(event) =>
-                        onUpdateStore(store.id, {
-                          status: event.target.value as StoreStatus,
-                        })
+                        onUpdateStore(
+                          store.id,
+                          event.target.value as StoreStatus
+                        )
                       }
                       className="border border-gray-200 rounded-lg px-2 py-2 text-xs bg-white outline-none focus:border-green-700 disabled:opacity-50"
                     >
@@ -1661,26 +1974,161 @@ function StoreTable({
                       <option value="suspended">Suspended</option>
                     </select>
 
-                    <label className="text-[10px] uppercase tracking-wider text-gray-400 font-bold mt-1">
-                      Subscription plan
-                    </label>
+                    {updating && (
+                      <span className="text-xs text-green-700 flex items-center gap-1">
+                        <Loader2 size={12} className="animate-spin" />
+                        Updating...
+                      </span>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
+/* ACCOUNT SUBSCRIPTION TABLE */
+
+function AccountSubscriptionTable({
+  owners,
+  subscriptions,
+  updatingAccountId,
+  onUpdatePlan,
+}: {
+  owners: OwnerRecord[];
+  subscriptions: AccountSubscriptionRecord[];
+  updatingAccountId: string | null;
+  onUpdatePlan: (ownerId: string, plan: StorePlan) => Promise<void>;
+}) {
+  if (owners.length === 0) {
+    return <EmptyState message="No store owner accounts found." />;
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left">
+        <thead>
+          <tr className="bg-gray-50 text-[11px] uppercase tracking-wider text-gray-400">
+            <th className="px-5 py-3 font-semibold">Account Owner</th>
+            <th className="px-5 py-3 font-semibold">Current Plan</th>
+            <th className="px-5 py-3 font-semibold">Subscription</th>
+            <th className="px-5 py-3 font-semibold">Store Usage</th>
+            <th className="px-5 py-3 font-semibold">Billing</th>
+            <th className="px-5 py-3 font-semibold">Expires</th>
+            <th className="px-5 py-3 font-semibold">Change Plan</th>
+          </tr>
+        </thead>
+
+        <tbody className="divide-y divide-gray-100">
+          {owners.map((owner) => {
+            const subscription = subscriptions.find(
+              (item) => item.owner_id === owner.id
+            );
+
+            const plan = subscription?.plan || "free";
+            const limit = PLAN_LIMITS[plan];
+            const updating = updatingAccountId === owner.id;
+
+            return (
+              <tr key={owner.id} className="hover:bg-gray-50/70">
+                <td className="px-5 py-4 min-w-[190px]">
+                  <div className="flex items-center gap-3">
+                    <Avatar
+                      name={owner.full_name || "Owner"}
+                      image={owner.avatar_url}
+                    />
+
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-gray-800">
+                        {owner.full_name || "Unnamed Owner"}
+                      </p>
+                      <p className="text-xs text-gray-400">
+                        {owner.phone || "No phone"}
+                      </p>
+                    </div>
+                  </div>
+                </td>
+
+                <td className="px-5 py-4">
+                  <div className="space-y-1">
+                    <StatusBadge status={subscription ? plan : "missing"} />
+                    {!subscription && (
+                      <p className="text-[10px] text-gray-400">
+                        No subscription row
+                      </p>
+                    )}
+                  </div>
+                </td>
+
+                <td className="px-5 py-4">
+                  <StatusBadge
+                    status={subscription?.status || "missing"}
+                  />
+                </td>
+
+                <td className="px-5 py-4 min-w-[130px]">
+                  <p className="text-sm font-semibold text-gray-800">
+                    {owner.stores.length} / {limit}
+                  </p>
+                  <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden mt-2">
+                    <div
+                      className={`h-full rounded-full ${
+                        owner.stores.length > limit
+                          ? "bg-red-500"
+                          : "bg-green-700"
+                      }`}
+                      style={{
+                        width: `${Math.min(
+                          (owner.stores.length / limit) * 100,
+                          100
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                  {owner.stores.length > limit && (
+                    <p className="text-[10px] text-red-600 mt-1">
+                      Above current plan limit
+                    </p>
+                  )}
+                </td>
+
+                <td className="px-5 py-4 whitespace-nowrap">
+                  <p className="text-sm font-semibold text-gray-700">
+                    {formatPrice(subscription?.price || 0)}
+                  </p>
+                  <p className="text-xs text-gray-400 capitalize">
+                    {subscription?.billing_cycle || "—"}
+                  </p>
+                </td>
+
+                <td className="px-5 py-4 text-xs text-gray-500 whitespace-nowrap">
+                  {formatDate(subscription?.expires_at || null)}
+                </td>
+
+                <td className="px-5 py-4">
+                  <div className="min-w-[130px]">
                     <select
-                      value={store.plan}
+                      value={plan}
                       disabled={updating}
                       onChange={(event) =>
-                        onUpdateStore(store.id, {
-                          plan: event.target.value as StorePlan,
-                        })
+                        onUpdatePlan(
+                          owner.id,
+                          event.target.value as StorePlan
+                        )
                       }
-                      className="border border-gray-200 rounded-lg px-2 py-2 text-xs bg-white outline-none focus:border-green-700 disabled:opacity-50"
+                      className="w-full border border-gray-200 rounded-lg px-2 py-2 text-xs bg-white outline-none focus:border-green-700 disabled:opacity-50"
                     >
+                      <option value="free">Free</option>
                       <option value="starter">Starter</option>
                       <option value="pro">Pro</option>
                     </select>
 
                     {updating && (
-                      <span className="text-xs text-green-700 flex items-center gap-1">
+                      <span className="text-xs text-green-700 flex items-center gap-1 mt-2">
                         <Loader2 size={12} className="animate-spin" />
                         Updating...
                       </span>
