@@ -11,6 +11,11 @@ import {
 
 import { supabase } from "../../lib/supabase";
 import { useDashboardStore } from "../../components/dashboard/DashboardStoreContext";
+import type { StoreIndustry } from "../../types";
+
+// ============================================
+// TYPES
+// ============================================
 
 interface ProductCategory {
   id: string;
@@ -27,14 +32,187 @@ interface ProductSize {
 
 type ProductStatus = "available" | "soldout" | "hidden";
 
+interface ProductFormConfig {
+  productPlaceholder: string;
+  descriptionPlaceholder: string;
+  variationTitle: string;
+  variationDescription: string;
+  variationNamePlaceholder: string;
+  inventoryDescription: string;
+}
+
+// ============================================
+// INDUSTRY CONFIGURATION
+// ============================================
+
+const PRODUCT_FORM_CONFIG: Record<
+  StoreIndustry,
+  ProductFormConfig
+> = {
+  food_beverage: {
+    productPlaceholder: "e.g. Strawberry Fruit Soda",
+    descriptionPlaceholder: "Describe the food or beverage...",
+    variationTitle: "Product Sizes / Variations",
+    variationDescription:
+      "Add sizes, flavors, or serving options with their own prices and stock.",
+    variationNamePlaceholder: "e.g. 12oz, 16oz, Hot, Iced",
+    inventoryDescription:
+      "Track the available quantity of your food or beverage products.",
+  },
+
+  fashion_apparel: {
+    productPlaceholder: "e.g. Oversized Cotton Shirt",
+    descriptionPlaceholder:
+      "Describe the clothing item, material, and fit...",
+    variationTitle: "Sizes / Colors / Variations",
+    variationDescription:
+      "Add clothing sizes, colors, styles, or other variations.",
+    variationNamePlaceholder:
+      "e.g. Small, Medium, Large, Black",
+    inventoryDescription:
+      "Track the available quantity of your clothing items.",
+  },
+
+  beauty_personal_care: {
+    productPlaceholder: "e.g. Hydrating Facial Serum",
+    descriptionPlaceholder:
+      "Describe the product, ingredients, and benefits...",
+    variationTitle: "Shades / Sizes / Variations",
+    variationDescription:
+      "Add different shades, volumes, scents, or options.",
+    variationNamePlaceholder:
+      "e.g. 30ml, 50ml, Light Shade",
+    inventoryDescription:
+      "Track the available quantity of your beauty products.",
+  },
+
+  health_wellness: {
+    productPlaceholder: "e.g. Wellness Starter Kit",
+    descriptionPlaceholder:
+      "Describe the product and its details...",
+    variationTitle: "Options / Variations",
+    variationDescription:
+      "Add different sizes, packages, or available options.",
+    variationNamePlaceholder:
+      "e.g. Small Pack, Large Pack",
+    inventoryDescription:
+      "Track the available quantity of your products.",
+  },
+
+  electronics_gadgets: {
+    productPlaceholder: "e.g. Wireless Bluetooth Earbuds",
+    descriptionPlaceholder:
+      "Describe the product specifications and features...",
+    variationTitle: "Models / Specifications / Variations",
+    variationDescription:
+      "Add storage capacities, colors, models, or specifications.",
+    variationNamePlaceholder:
+      "e.g. 128GB, 256GB, Black",
+    inventoryDescription:
+      "Track the available quantity of your electronics and gadgets.",
+  },
+
+  home_living: {
+    productPlaceholder: "e.g. Minimalist Table Lamp",
+    descriptionPlaceholder:
+      "Describe the item, materials, and dimensions...",
+    variationTitle: "Sizes / Styles / Variations",
+    variationDescription:
+      "Add different sizes, colors, materials, or styles.",
+    variationNamePlaceholder:
+      "e.g. Small, Medium, Walnut",
+    inventoryDescription:
+      "Track the available quantity of your home and living products.",
+  },
+
+  grocery_convenience: {
+    productPlaceholder: "e.g. Premium Jasmine Rice",
+    descriptionPlaceholder:
+      "Describe the item, weight, and packaging...",
+    variationTitle: "Weights / Sizes / Variations",
+    variationDescription:
+      "Add different weights, package sizes, or options.",
+    variationNamePlaceholder:
+      "e.g. 500g, 1kg, 5kg",
+    inventoryDescription:
+      "Track the available quantity of your grocery products.",
+  },
+
+  retail_general: {
+    productPlaceholder: "e.g. Everyday Essentials Set",
+    descriptionPlaceholder: "Describe your product...",
+    variationTitle: "Product Options / Variations",
+    variationDescription:
+      "Add different sizes, colors, models, or options.",
+    variationNamePlaceholder:
+      "e.g. Small, Black, Premium",
+    inventoryDescription:
+      "Track the available quantity of your products.",
+  },
+
+  arts_crafts_gifts: {
+    productPlaceholder: "e.g. Personalized Gift Box",
+    descriptionPlaceholder:
+      "Describe the item, materials, and customization...",
+    variationTitle: "Styles / Customizations / Variations",
+    variationDescription:
+      "Add different designs, sizes, colors, or customization options.",
+    variationNamePlaceholder:
+      "e.g. Small, Floral, Personalized",
+    inventoryDescription:
+      "Track the available quantity of your handmade products.",
+  },
+
+  services: {
+    productPlaceholder: "e.g. Premium Photography Package",
+    descriptionPlaceholder:
+      "Describe the service, inclusions, and terms...",
+    variationTitle: "Packages / Service Options",
+    variationDescription:
+      "Add different packages, service levels, or options.",
+    variationNamePlaceholder:
+      "e.g. Basic, Standard, Premium",
+    inventoryDescription:
+      "Use inventory tracking when your service has limited slots or capacity.",
+  },
+
+  other: {
+    productPlaceholder: "Enter your product name",
+    descriptionPlaceholder:
+      "Describe your product or offering...",
+    variationTitle: "Options / Variations",
+    variationDescription:
+      "Add different sizes, types, packages, or options.",
+    variationNamePlaceholder:
+      "e.g. Option 1, Option 2",
+    inventoryDescription:
+      "Track the available quantity of your products.",
+  },
+};
+
+// ============================================
+// COMPONENT
+// ============================================
+
 export default function EditProductPage() {
   const navigate = useNavigate();
   const { productId } = useParams();
   const [searchParams] = useSearchParams();
 
-  const { selectedStore, loading: storeLoading } = useDashboardStore();
+  const { selectedStore, loading: storeLoading } =
+    useDashboardStore();
 
-  const storeId = searchParams.get("storeId") || selectedStore?.id;
+  const storeId =
+    searchParams.get("storeId") || selectedStore?.id;
+
+  const industry: StoreIndustry =
+    selectedStore?.industry || "other";
+
+  const formConfig = PRODUCT_FORM_CONFIG[industry];
+
+  // ==========================================
+  // FORM STATES
+  // ==========================================
 
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,16 +227,27 @@ export default function EditProductPage() {
   const [compareAtPrice, setCompareAtPrice] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [stock, setStock] = useState("0");
-  const [status, setStatus] = useState<ProductStatus>("available");
+  const [status, setStatus] =
+    useState<ProductStatus>("available");
   const [trackInventory, setTrackInventory] = useState(true);
   const [isFeatured, setIsFeatured] = useState(false);
 
   const [sizes, setSizes] = useState<ProductSize[]>([]);
 
+  // ==========================================
+  // FETCH PRODUCT
+  // ==========================================
+
   useEffect(() => {
+    let cancelled = false;
+
     if (storeLoading) return;
 
-    if (!selectedStore || !storeId || selectedStore.id !== storeId) {
+    if (
+      !selectedStore ||
+      !storeId ||
+      selectedStore.id !== storeId
+    ) {
       setError("Please select a valid store first.");
       setLoading(false);
       return;
@@ -75,31 +264,44 @@ export default function EditProductPage() {
       setError("");
 
       try {
-        const [categoryResult, productResult, sizesResult] =
-          await Promise.all([
-            supabase
-              .from("categories")
-              .select("id, name")
-              .eq("store_id", storeId)
-              .order("sort_order", { ascending: true }),
+        const [
+          categoryResult,
+          productResult,
+          sizesResult,
+        ] = await Promise.all([
+          supabase
+            .from("categories")
+            .select("id, name")
+            .eq("store_id", storeId)
+            .order("sort_order", { ascending: true }),
 
-            supabase
-              .from("products")
-              .select("*")
-              .eq("id", productId)
-              .eq("store_id", storeId)
-              .single(),
+          supabase
+            .from("products")
+            .select("*")
+            .eq("id", productId)
+            .eq("store_id", storeId)
+            .single(),
 
-            supabase
-              .from("product_sizes")
-              .select("*")
-              .eq("product_id", productId)
-              .order("sort_order", { ascending: true }),
-          ]);
+          supabase
+            .from("product_sizes")
+            .select("*")
+            .eq("product_id", productId)
+            .order("sort_order", { ascending: true }),
+        ]);
 
-        if (categoryResult.error) throw categoryResult.error;
-        if (productResult.error) throw productResult.error;
-        if (sizesResult.error) throw sizesResult.error;
+        if (categoryResult.error) {
+          throw categoryResult.error;
+        }
+
+        if (productResult.error) {
+          throw productResult.error;
+        }
+
+        if (sizesResult.error) {
+          throw sizesResult.error;
+        }
+
+        if (cancelled) return;
 
         const product = productResult.data;
 
@@ -107,17 +309,29 @@ export default function EditProductPage() {
         setName(product.name || "");
         setDescription(product.description || "");
         setCategoryId(product.category_id || "");
+
         setPrice(String(product.price ?? ""));
+
         setCompareAtPrice(
           product.compare_at_price != null
             ? String(product.compare_at_price)
             : ""
         );
+
         setImageUrl(product.image_url || "");
         setStock(String(product.stock ?? 0));
-        setStatus(product.status || "available");
-        setTrackInventory(product.track_inventory ?? true);
-        setIsFeatured(product.is_featured ?? false);
+
+        setStatus(
+          product.status || "available"
+        );
+
+        setTrackInventory(
+          product.track_inventory ?? true
+        );
+
+        setIsFeatured(
+          product.is_featured ?? false
+        );
 
         setSizes(
           (sizesResult.data || []).map((size) => ({
@@ -130,18 +344,36 @@ export default function EditProductPage() {
         );
       } catch (err) {
         console.error("Error loading product:", err);
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Unable to load product."
-        );
+
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load product."
+          );
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
-    fetchProduct();
-  }, [storeId, productId, selectedStore, storeLoading]);
+    void fetchProduct();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    storeId,
+    productId,
+    selectedStore?.id,
+    storeLoading,
+  ]);
+
+  // ==========================================
+  // VARIATIONS
+  // ==========================================
 
   const addSize = () => {
     setSizes((current) => [
@@ -162,20 +394,38 @@ export default function EditProductPage() {
   ) => {
     setSizes((current) =>
       current.map((size, i) =>
-        i === index ? { ...size, [field]: value } : size
+        i === index
+          ? { ...size, [field]: value }
+          : size
       )
     );
   };
 
   const removeSize = (index: number) => {
-    setSizes((current) => current.filter((_, i) => i !== index));
+    setSizes((current) =>
+      current.filter((_, i) => i !== index)
+    );
   };
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  // ==========================================
+  // SUBMIT PRODUCT
+  // ==========================================
+
+  const handleSubmit = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
 
-    if (!storeId || !productId) {
-      setError("Missing store or product information.");
+    setError("");
+    setSuccess("");
+
+    if (
+      !selectedStore ||
+      !storeId ||
+      selectedStore.id !== storeId ||
+      !productId
+    ) {
+      setError("Missing or invalid store or product information.");
       return;
     }
 
@@ -184,8 +434,41 @@ export default function EditProductPage() {
       return;
     }
 
-    if (!price || Number(price) < 0) {
+    if (
+      price === "" ||
+      !Number.isFinite(Number(price)) ||
+      Number(price) < 0
+    ) {
       setError("Please enter a valid product price.");
+      return;
+    }
+
+    if (
+      compareAtPrice !== "" &&
+      (!Number.isFinite(Number(compareAtPrice)) ||
+        Number(compareAtPrice) < 0)
+    ) {
+      setError("Please enter a valid compare-at price.");
+      return;
+    }
+
+    if (
+      compareAtPrice !== "" &&
+      Number(compareAtPrice) <= Number(price)
+    ) {
+      setError(
+        "Compare-at price should be higher than the regular price."
+      );
+      return;
+    }
+
+    if (
+      trackInventory &&
+      (stock === "" ||
+        !Number.isInteger(Number(stock)) ||
+        Number(stock) < 0)
+    ) {
+      setError("Please enter a valid stock quantity.");
       return;
     }
 
@@ -194,18 +477,53 @@ export default function EditProductPage() {
         (size) =>
           !size.sizeName.trim() ||
           size.price === "" ||
-          Number(size.price) < 0
+          !Number.isFinite(Number(size.price)) ||
+          Number(size.price) < 0 ||
+          size.stock === "" ||
+          !Number.isInteger(Number(size.stock)) ||
+          Number(size.stock) < 0
       )
     ) {
-      setError("Please complete all size names and prices.");
+      setError(
+        "Please complete all variation names, prices, and valid stock quantities."
+      );
       return;
     }
 
+    if (
+      sizes.some((size, index) =>
+        sizes.some(
+          (other, otherIndex) =>
+            index !== otherIndex &&
+            size.sizeName.trim().toLowerCase() ===
+              other.sizeName.trim().toLowerCase()
+        )
+      )
+    ) {
+      setError("Variation names must be unique.");
+      return;
+    }
+
+    if (imageUrl.trim()) {
+      try {
+        const parsed = new URL(imageUrl.trim());
+
+        if (!["http:", "https:"].includes(parsed.protocol)) {
+          throw new Error();
+        }
+      } catch {
+        setError("Please provide a valid image URL.");
+        return;
+      }
+    }
+
     setSaving(true);
-    setError("");
-    setSuccess("");
 
     try {
+      // =====================================
+      // 1. UPDATE PRODUCT
+      // =====================================
+
       const { error: updateError } = await supabase
         .from("products")
         .update({
@@ -213,12 +531,17 @@ export default function EditProductPage() {
           name: name.trim(),
           description: description.trim() || null,
           image_url: imageUrl.trim() || null,
-          images: imageUrl.trim() ? [imageUrl.trim()] : [],
+          images: imageUrl.trim()
+            ? [imageUrl.trim()]
+            : [],
           price: Number(price),
-          compare_at_price: compareAtPrice
-            ? Number(compareAtPrice)
+          compare_at_price:
+            compareAtPrice === ""
+              ? null
+              : Number(compareAtPrice),
+          stock: trackInventory
+            ? Number(stock)
             : null,
-          stock: Number(stock) || 0,
           status,
           track_inventory: trackInventory,
           is_featured: isFeatured,
@@ -229,7 +552,10 @@ export default function EditProductPage() {
 
       if (updateError) throw updateError;
 
-      // Replace the existing product sizes with the updated list.
+      // =====================================
+      // 2. REPLACE PRODUCT VARIATIONS
+      // =====================================
+
       const { error: deleteError } = await supabase
         .from("product_sizes")
         .delete()
@@ -242,7 +568,7 @@ export default function EditProductPage() {
           product_id: productId,
           size_name: size.sizeName.trim(),
           price: Number(size.price),
-          stock: Number(size.stock) || 0,
+          stock: Number(size.stock),
           is_available: size.isAvailable,
           sort_order: index,
         }));
@@ -263,6 +589,7 @@ export default function EditProductPage() {
       }, 800);
     } catch (err) {
       console.error("Error updating product:", err);
+
       setError(
         err instanceof Error
           ? err.message
@@ -273,13 +600,24 @@ export default function EditProductPage() {
     }
   };
 
+  // ==========================================
+  // LOADING
+  // ==========================================
+
   if (loading || storeLoading) {
     return (
       <div className="flex min-h-[400px] items-center justify-center">
-        <Loader2 className="animate-spin text-orange-500" size={30} />
+        <Loader2
+          className="animate-spin text-orange-500"
+          size={30}
+        />
       </div>
     );
   }
+
+  // ==========================================
+  // ERROR / INVALID STORE
+  // ==========================================
 
   if (error && !name) {
     return (
@@ -299,8 +637,14 @@ export default function EditProductPage() {
     );
   }
 
+  // ==========================================
+  // MAIN FORM
+  // ==========================================
+
   return (
     <div className="mx-auto max-w-4xl p-4 sm:p-6">
+      {/* HEADER */}
+
       <div className="mb-6">
         <Link
           to={`/dashboard/products?storeId=${encodeURIComponent(
@@ -315,13 +659,15 @@ export default function EditProductPage() {
         <h1 className="text-2xl font-bold text-gray-900">
           Edit Product
         </h1>
+
         <p className="mt-1 text-sm text-gray-500">
-          Update your product information, pricing, inventory, and sizes.
+          Update your product information, pricing, inventory, and variations.
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* BASIC INFORMATION */}
+
         <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
           <h2 className="mb-5 text-lg font-semibold text-gray-900">
             Basic Information
@@ -332,11 +678,13 @@ export default function EditProductPage() {
               <label className="mb-2 block text-sm font-medium text-gray-700">
                 Product Name *
               </label>
+
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
-                placeholder="Enter product name"
+                maxLength={120}
+                placeholder={formConfig.productPlaceholder}
                 className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
               />
             </div>
@@ -345,11 +693,13 @@ export default function EditProductPage() {
               <label className="mb-2 block text-sm font-medium text-gray-700">
                 Description
               </label>
+
               <textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={4}
-                placeholder="Describe your product..."
+                maxLength={2000}
+                placeholder={formConfig.descriptionPlaceholder}
                 className="w-full resize-y rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
               />
             </div>
@@ -358,14 +708,19 @@ export default function EditProductPage() {
               <label className="mb-2 block text-sm font-medium text-gray-700">
                 Category
               </label>
+
               <select
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
                 className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-orange-400"
               >
                 <option value="">Uncategorized</option>
+
                 {categories.map((category) => (
-                  <option key={category.id} value={category.id}>
+                  <option
+                    key={category.id}
+                    value={category.id}
+                  >
                     {category.name}
                   </option>
                 ))}
@@ -374,7 +729,8 @@ export default function EditProductPage() {
           </div>
         </section>
 
-        {/* IMAGE */}
+        {/* PRODUCT IMAGE */}
+
         <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
           <h2 className="mb-4 text-lg font-semibold text-gray-900">
             Product Image
@@ -383,6 +739,7 @@ export default function EditProductPage() {
           <label className="mb-2 block text-sm font-medium text-gray-700">
             Image URL
           </label>
+
           <input
             type="url"
             value={imageUrl}
@@ -396,6 +753,7 @@ export default function EditProductPage() {
               <p className="mb-2 text-xs font-medium text-gray-500">
                 Image Preview
               </p>
+
               <img
                 src={imageUrl}
                 alt="Product preview"
@@ -403,12 +761,16 @@ export default function EditProductPage() {
                 onError={(e) => {
                   e.currentTarget.style.display = "none";
                 }}
+                onLoad={(e) => {
+                  e.currentTarget.style.display = "block";
+                }}
               />
             </div>
           )}
         </section>
 
         {/* PRICING */}
+
         <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
           <h2 className="mb-5 text-lg font-semibold text-gray-900">
             Pricing
@@ -419,6 +781,7 @@ export default function EditProductPage() {
               <label className="mb-2 block text-sm font-medium text-gray-700">
                 Regular Price (₱) *
               </label>
+
               <input
                 type="number"
                 min="0"
@@ -434,6 +797,7 @@ export default function EditProductPage() {
               <label className="mb-2 block text-sm font-medium text-gray-700">
                 Compare-at Price (₱)
               </label>
+
               <input
                 type="number"
                 min="0"
@@ -447,15 +811,17 @@ export default function EditProductPage() {
           </div>
         </section>
 
-        {/* SIZES */}
+        {/* VARIATIONS */}
+
         <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
           <div className="mb-5 flex items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-gray-900">
-                Product Sizes / Variants
+                {formConfig.variationTitle}
               </h2>
+
               <p className="mt-1 text-xs text-gray-500">
-                Add different sizes and prices if your product has variants.
+                {formConfig.variationDescription}
               </p>
             </div>
 
@@ -465,21 +831,22 @@ export default function EditProductPage() {
               className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-orange-200 px-3 py-2 text-sm font-semibold text-orange-600 transition hover:bg-orange-50"
             >
               <Plus size={16} />
-              Add Size
+              Add Variation
             </button>
           </div>
 
           {sizes.length === 0 ? (
             <div className="rounded-xl border border-dashed border-gray-300 p-6 text-center">
               <p className="text-sm text-gray-500">
-                No sizes or variants added.
+                No variations added.
               </p>
+
               <button
                 type="button"
                 onClick={addSize}
                 className="mt-2 text-sm font-semibold text-orange-600 hover:text-orange-700"
               >
-                + Add a size
+                + Add a variation
               </button>
             </div>
           ) : (
@@ -491,14 +858,14 @@ export default function EditProductPage() {
                 >
                   <div className="mb-3 flex items-center justify-between">
                     <span className="text-sm font-semibold text-gray-700">
-                      Variant {index + 1}
+                      Variation {index + 1}
                     </span>
 
                     <button
                       type="button"
                       onClick={() => removeSize(index)}
                       className="rounded-lg p-2 text-red-500 transition hover:bg-red-50"
-                      title="Remove size"
+                      title="Remove variation"
                     >
                       <Trash2 size={16} />
                     </button>
@@ -507,14 +874,19 @@ export default function EditProductPage() {
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
                       <label className="mb-1 block text-xs font-medium text-gray-600">
-                        Size Name *
+                        Variation Name *
                       </label>
+
                       <input
                         value={size.sizeName}
                         onChange={(e) =>
-                          updateSize(index, "sizeName", e.target.value)
+                          updateSize(
+                            index,
+                            "sizeName",
+                            e.target.value
+                          )
                         }
-                        placeholder="e.g. 12oz"
+                        placeholder={formConfig.variationNamePlaceholder}
                         className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-orange-400"
                       />
                     </div>
@@ -523,13 +895,18 @@ export default function EditProductPage() {
                       <label className="mb-1 block text-xs font-medium text-gray-600">
                         Price (₱) *
                       </label>
+
                       <input
                         type="number"
                         min="0"
                         step="0.01"
                         value={size.price}
                         onChange={(e) =>
-                          updateSize(index, "price", e.target.value)
+                          updateSize(
+                            index,
+                            "price",
+                            e.target.value
+                          )
                         }
                         placeholder="0.00"
                         className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-orange-400"
@@ -540,12 +917,18 @@ export default function EditProductPage() {
                       <label className="mb-1 block text-xs font-medium text-gray-600">
                         Stock
                       </label>
+
                       <input
                         type="number"
                         min="0"
+                        step="1"
                         value={size.stock}
                         onChange={(e) =>
-                          updateSize(index, "stock", e.target.value)
+                          updateSize(
+                            index,
+                            "stock",
+                            e.target.value
+                          )
                         }
                         className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-orange-400"
                       />
@@ -557,7 +940,11 @@ export default function EditProductPage() {
                       type="checkbox"
                       checked={size.isAvailable}
                       onChange={(e) =>
-                        updateSize(index, "isAvailable", e.target.checked)
+                        updateSize(
+                          index,
+                          "isAvailable",
+                          e.target.checked
+                        )
                       }
                       className="h-4 w-4 accent-orange-500"
                     />
@@ -570,6 +957,7 @@ export default function EditProductPage() {
         </section>
 
         {/* INVENTORY */}
+
         <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
           <h2 className="mb-5 text-lg font-semibold text-gray-900">
             Inventory
@@ -579,12 +967,15 @@ export default function EditProductPage() {
             <label className="mb-2 block text-sm font-medium text-gray-700">
               Product Stock
             </label>
+
             <input
               type="number"
               min="0"
+              step="1"
               value={stock}
               onChange={(e) => setStock(e.target.value)}
-              className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
+              disabled={!trackInventory}
+              className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-orange-400 disabled:bg-gray-50 disabled:text-gray-400"
             />
           </div>
 
@@ -595,18 +986,21 @@ export default function EditProductPage() {
               onChange={(e) => setTrackInventory(e.target.checked)}
               className="mt-1 h-4 w-4 accent-orange-500"
             />
+
             <span>
               <span className="block text-sm font-medium text-gray-800">
                 Track inventory
               </span>
+
               <span className="text-xs text-gray-500">
-                Keep track of available product stock.
+                {formConfig.inventoryDescription}
               </span>
             </span>
           </label>
         </section>
 
-        {/* STATUS */}
+        {/* PRODUCT SETTINGS */}
+
         <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
           <h2 className="mb-5 text-lg font-semibold text-gray-900">
             Product Settings
@@ -616,6 +1010,7 @@ export default function EditProductPage() {
             <label className="mb-2 block text-sm font-medium text-gray-700">
               Product Status
             </label>
+
             <select
               value={status}
               onChange={(e) =>
@@ -636,10 +1031,12 @@ export default function EditProductPage() {
               onChange={(e) => setIsFeatured(e.target.checked)}
               className="mt-1 h-4 w-4 accent-orange-500"
             />
+
             <span>
               <span className="block text-sm font-medium text-gray-800">
                 Featured Product
               </span>
+
               <span className="text-xs text-gray-500">
                 Highlight this product on your storefront.
               </span>
@@ -648,19 +1045,27 @@ export default function EditProductPage() {
         </section>
 
         {/* FEEDBACK */}
+
         {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600"
+          >
             {error}
           </div>
         )}
 
         {success && (
-          <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+          <div
+            role="status"
+            className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700"
+          >
             {success}
           </div>
         )}
 
         {/* ACTIONS */}
+
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <Link
             to={`/dashboard/products?storeId=${encodeURIComponent(

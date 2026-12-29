@@ -1,4 +1,3 @@
-
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Store,
@@ -10,14 +9,17 @@ import {
   Save,
   RefreshCw,
   ExternalLink,
+  BriefcaseBusiness,
 } from "lucide-react";
 
 import { supabase } from "../../lib/supabase";
 import { useDashboardStore } from "../dashboard/DashboardStoreContext";
-import type { StorePayment } from "../../types";
+import type { StorePayment, StoreIndustry } from "../../types";
+
 interface StoreFormData {
   name: string;
   slug: string;
+  industry: StoreIndustry;
   tagline: string;
   description: string;
   logo: string;
@@ -43,6 +45,7 @@ interface StoreFormData {
 const emptyForm: StoreFormData = {
   name: "",
   slug: "",
+  industry: "food_beverage",
   tagline: "",
   description: "",
   logo: "",
@@ -64,6 +67,68 @@ const emptyForm: StoreFormData = {
   delivery_note: "",
   payment_methods: ["cash"],
 };
+
+const industryOptions: {
+  value: StoreIndustry;
+  label: string;
+  description: string;
+}[] = [
+  {
+    value: "food_beverage",
+    label: "Food & Beverage",
+    description: "Restaurants, cafés, milk tea shops, bakeries, and food businesses.",
+  },
+  {
+    value: "fashion_apparel",
+    label: "Fashion & Apparel",
+    description: "Clothing, shoes, bags, accessories, and apparel stores.",
+  },
+  {
+    value: "beauty_personal_care",
+    label: "Beauty & Personal Care",
+    description: "Skincare, cosmetics, haircare, and personal care products.",
+  },
+  {
+    value: "health_wellness",
+    label: "Health & Wellness",
+    description: "Wellness products, fitness items, and health-related retail.",
+  },
+  {
+    value: "electronics_gadgets",
+    label: "Electronics & Gadgets",
+    description: "Phones, computers, accessories, and electronic devices.",
+  },
+  {
+    value: "home_living",
+    label: "Home & Living",
+    description: "Furniture, home décor, kitchenware, and household products.",
+  },
+  {
+    value: "grocery_convenience",
+    label: "Grocery & Convenience",
+    description: "Groceries, household essentials, and everyday necessities.",
+  },
+  {
+    value: "retail_general",
+    label: "General Retail",
+    description: "A variety of physical products across different categories.",
+  },
+  {
+    value: "arts_crafts_gifts",
+    label: "Arts, Crafts & Gifts",
+    description: "Handmade products, crafts, souvenirs, and gift items.",
+  },
+  {
+    value: "services",
+    label: "Services",
+    description: "Appointments, service offerings, and service packages.",
+  },
+  {
+    value: "other",
+    label: "Other",
+    description: "A business that does not fit the listed industries.",
+  },
+];
 
 const deliveryOptions = [
   { value: "pickup", label: "Store Pickup" },
@@ -123,6 +188,7 @@ function MyStoreSection() {
         setForm({
           name: data.name || "",
           slug: data.slug || "",
+          industry: (data.industry || "other") as StoreIndustry,
           tagline: data.tagline || "",
           description: data.description || "",
           logo: data.logo || "",
@@ -183,22 +249,22 @@ function MyStoreSection() {
   };
 
   const toggleArrayValue = (
-  field: "delivery_methods" | "payment_methods",
-  value: string
-) => {
-  setForm((current) => {
-    const currentValues = current[field];
+    field: "delivery_methods" | "payment_methods",
+    value: string
+  ) => {
+    setForm((current) => {
+      const currentValues = current[field];
 
-    return {
-      ...current,
-      [field]: currentValues.includes(value as never)
-        ? currentValues.filter((item) => item !== value)
-        : [...currentValues, value] as never,
-    };
-  });
+      return {
+        ...current,
+        [field]: currentValues.includes(value as never)
+          ? currentValues.filter((item) => item !== value)
+          : [...currentValues, value] as never,
+      };
+    });
 
-  setSuccess("");
-};
+    setSuccess("");
+  };
 
   const generateSlug = (value: string) =>
     value
@@ -221,8 +287,10 @@ function MyStoreSection() {
       return;
     }
 
-    if (!form.slug.trim()) {
-      setError("Store URL is required.");
+    const normalizedSlug = generateSlug(form.slug);
+
+    if (!normalizedSlug) {
+      setError("Enter a valid store URL slug using letters or numbers.");
       return;
     }
 
@@ -245,7 +313,8 @@ function MyStoreSection() {
         .from("stores")
         .update({
           name: form.name.trim(),
-          slug: generateSlug(form.slug),
+          slug: normalizedSlug,
+          industry: form.industry,
           tagline: form.tagline.trim() || null,
           description: form.description.trim() || null,
           logo: form.logo.trim() || null,
@@ -279,7 +348,7 @@ function MyStoreSection() {
 
       setForm((current) => ({
         ...current,
-        slug: generateSlug(current.slug),
+        slug: normalizedSlug,
       }));
 
       setSuccess("Your store information has been saved successfully.");
@@ -379,7 +448,6 @@ function MyStoreSection() {
 
   return (
     <form onSubmit={handleSave} className="space-y-6">
-
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
           {error}
@@ -397,13 +465,52 @@ function MyStoreSection() {
         {sectionHeading(
           <Store size={20} />,
           "Basic Information",
-          "Your store's name and public identity."
+          "Your store's name, industry, and public identity."
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {renderInput("Store Name *", "name", "Enter your store name")}
 
           {renderInput("Store URL Slug *", "slug", "your-store-name")}
+
+          <div className="md:col-span-2">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Store Industry *
+            </label>
+
+            <div className="relative">
+              <BriefcaseBusiness
+                size={18}
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+              />
+
+              <select
+                value={form.industry}
+                onChange={(event) =>
+                  updateField("industry", event.target.value as StoreIndustry)
+                }
+                className={`${inputClass} pl-11 bg-white`}
+                required
+              >
+                {industryOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <p className="text-xs text-gray-400 mt-2">
+              {industryOptions.find((option) => option.value === form.industry)
+                ?.description ||
+                "Choose the industry that best describes your business."}
+            </p>
+            <p className="text-xs text-orange-600 mt-2">
+              Changing your industry may affect the category and product
+              terminology shown in your dashboard. Your existing products and
+              categories will not be deleted.
+            </p>
+          </div>
 
           <div className="md:col-span-2">
             {renderInput("Tagline", "tagline", "A short description of your store")}
@@ -427,9 +534,7 @@ function MyStoreSection() {
         </div>
 
         <div className="mt-4 rounded-xl bg-orange-50 p-4">
-          <p className="text-xs text-orange-700">
-            Your public store URL:
-          </p>
+          <p className="text-xs text-orange-700">Your public store URL:</p>
 
           <a
             href={`/t/${generateSlug(form.slug)}`}
@@ -670,7 +775,7 @@ function MyStoreSection() {
         </button>
       </div>
     </form>
-  );    
+  );
 }
 
 export default MyStoreSection;

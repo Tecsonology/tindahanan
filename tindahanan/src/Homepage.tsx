@@ -1,3 +1,4 @@
+
 import { Link } from "react-router"
 import {
   ArrowRight,
@@ -20,6 +21,7 @@ import {
   Users,
   Wallet,
   X,
+  ShoppingBasketIcon
 } from "lucide-react"
 import { useState } from "react"
 import herobg from "./../public/herobg1.png"
@@ -100,7 +102,7 @@ function HomePage() {
         <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 sm:px-8">
           <Link to="/" className="flex items-center gap-3">
             <img
-              src="/icon.png"
+              src="/flat-logo.png"
               alt="MineYu logo"
               className="h-10 w-10 object-contain"
             />
@@ -117,17 +119,28 @@ function HomePage() {
               How it works
             </a>
             <a href="#for-businesses" className="transition hover:text-emerald-800">
-              Who it&apos;s for
+              Who it's for
             </a>
           </nav>
 
           <div className="hidden items-center gap-3 md:flex">
+            <Link
+              to="/my-orders"
+              className="rounded-xl px-4 py-2.5 text-sm font-bold text-stone-700 transition hover:bg-stone-100"
+            >
+              <div className="flex justify-center items-center gap-2">
+                <ShoppingBasketIcon />
+                <p>My Orders</p>
+              </div>
+            </Link>
+
             <Link
               to="/login"
               className="rounded-xl px-4 py-2.5 text-sm font-bold text-stone-700 transition hover:bg-stone-100"
             >
               Log in
             </Link>
+
             <Link
               to="/createStore"
               className="inline-flex items-center gap-2 rounded-xl bg-[#174b38] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-950/10 transition hover:bg-[#103b2c]"
@@ -169,8 +182,17 @@ function HomePage() {
                 onClick={() => setMobileMenuOpen(false)}
                 className="rounded-lg px-3 py-3 hover:bg-stone-100"
               >
-                Who it&apos;s for
+                Who it's for
               </a>
+
+              <Link
+                to="/my-orders"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg px-3 py-3 hover:bg-stone-100"
+              >
+                My Orders
+              </Link>
+
               <Link
                 to="/login"
                 onClick={() => setMobileMenuOpen(false)}
@@ -178,6 +200,7 @@ function HomePage() {
               >
                 Log in
               </Link>
+
               <Link
                 to="/createStore"
                 onClick={() => setMobileMenuOpen(false)}
@@ -512,8 +535,16 @@ function HomePage() {
 
                     <div className="space-y-3">
                       {[
-                        { name: "Signature Drink", detail: "Customer favorite", price: "₱89" },
-                        { name: "House Special", detail: "Made fresh for you", price: "₱99" },
+                        {
+                          name: "Signature Drink",
+                          detail: "Customer favorite",
+                          price: "₱89",
+                        },
+                        {
+                          name: "House Special",
+                          detail: "Made fresh for you",
+                          price: "₱99",
+                        },
                       ].map((product, index) => (
                         <div
                           key={product.name}
@@ -640,10 +671,26 @@ function HomePage() {
 
             <div className="grid grid-cols-2 gap-3 sm:gap-4">
               {[
-                { icon: Wallet, title: "Home-based sellers", desc: "Food, drinks, baked goods, and more" },
-                { icon: Store, title: "Local shops", desc: "A clear online catalog for your customers" },
-                { icon: ShoppingBag, title: "Online sellers", desc: "Share products through one store link" },
-                { icon: Users, title: "Growing teams", desc: "Keep store work organized in one place" },
+                {
+                  icon: Wallet,
+                  title: "Home-based sellers",
+                  desc: "Food, drinks, baked goods, and more",
+                },
+                {
+                  icon: Store,
+                  title: "Local shops",
+                  desc: "A clear online catalog for your customers",
+                },
+                {
+                  icon: ShoppingBag,
+                  title: "Online sellers",
+                  desc: "Share products through one store link",
+                },
+                {
+                  icon: Users,
+                  title: "Growing teams",
+                  desc: "Keep store work organized in one place",
+                },
               ].map((item) => (
                 <div
                   key={item.title}
@@ -713,6 +760,7 @@ function HomePage() {
             </span>
             <span className="text-stone-400">• Your business, organized.</span>
           </Link>
+
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <a href="#features" className="transition hover:text-stone-900">
               Features
@@ -720,6 +768,12 @@ function HomePage() {
             <a href="#how-it-works" className="transition hover:text-stone-900">
               How it works
             </a>
+            <Link
+              to="/my-orders"
+              className="font-semibold text-[#28634b] transition hover:text-stone-900"
+            >
+              My Orders
+            </Link>
             <Link to="/login" className="transition hover:text-stone-900">
               Log in
             </Link>

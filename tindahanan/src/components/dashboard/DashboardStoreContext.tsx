@@ -8,15 +8,18 @@ import {
 } from "react";
 
 import { supabase } from "../../lib/supabase";
+import type { StoreIndustry } from "../../types";
 
 export interface DashboardStore {
   id: string;
   owner_id: string;
   name: string;
   slug: string;
+  industry: StoreIndustry;
   logo: string | null;
   tagline: string | null;
   status: string;
+  plan: string;
   role: "owner" | "admin" | "member";
 }
 
@@ -110,7 +113,9 @@ export function DashboardStoreProvider({
       // Get stores directly owned by the user.
       const { data: ownedStores, error: ownerError } = await supabase
         .from("stores")
-        .select("id, owner_id, name, slug, logo, tagline, status")
+        .select(
+          "id, owner_id, name, slug, industry, logo, tagline, status, plan"
+        )
         .eq("owner_id", user.id);
 
       if (ownerError) throw ownerError;
@@ -134,7 +139,9 @@ export function DashboardStoreProvider({
       if (memberStoreIds.length > 0) {
         const { data, error: storesError } = await supabase
           .from("stores")
-          .select("id, owner_id, name, slug, logo, tagline, status")
+          .select(
+            "id, owner_id, name, slug, industry, logo, tagline, status, plan"
+          )
           .in("id", memberStoreIds);
 
         if (storesError) throw storesError;

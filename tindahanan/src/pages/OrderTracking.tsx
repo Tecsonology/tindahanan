@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import {
@@ -29,20 +30,15 @@ interface OrderItem {
   quantity: number;
   unit_price: number;
   subtotal: number;
-  item_note: string | null;
 }
 
 interface TrackedOrder {
-  id: string;
   order_number: number;
-  customer_name: string;
   delivery_method: string | null;
-  delivery_address: string | null;
   payment_method: string | null;
   subtotal: number;
   delivery_fee: number;
   total: number;
-  notes: string | null;
   status: string;
   payment_status: string;
   paid_at: string | null;
@@ -145,21 +141,25 @@ function WaitingMiniGame() {
   const lastTimeRef = useRef<number>(0);
   const nextIdRef = useRef<number>(1);
   const basketXRef = useRef<number>(0.5);
+
   const keysRef = useRef<{ left: boolean; right: boolean }>({
     left: false,
     right: false,
   });
+
   const itemsRef = useRef<FallingItem[]>([]);
   const scoreRef = useRef<number>(0);
   const livesRef = useRef<number>(3);
 
-  // Collapsed by default so the game does not auto-appear.
   const [expanded, setExpanded] = useState(false);
-  const [phase, setPhase] = useState<"idle" | "playing" | "paused" | "gameover">(
-    "idle"
-  );
+
+  const [phase, setPhase] = useState<
+    "idle" | "playing" | "paused" | "gameover"
+  >("idle");
+
   const [score, setScore] = useState(0);
   const [lives, setLives] = useState(3);
+
   const [bestScore, setBestScore] = useState<number>(() => {
     try {
       const saved = window.localStorage.getItem(HIGH_SCORE_KEY);
@@ -172,11 +172,13 @@ function WaitingMiniGame() {
   const updateBestScore = useCallback((candidate: number) => {
     setBestScore((prev) => {
       const next = Math.max(prev, candidate);
+
       try {
         window.localStorage.setItem(HIGH_SCORE_KEY, String(next));
       } catch {
-        // Ignore storage errors
+        // Ignore storage errors.
       }
+
       return next;
     });
   }, []);
@@ -188,6 +190,7 @@ function WaitingMiniGame() {
     basketXRef.current = 0.5;
     spawnTimerRef.current = 0;
     lastTimeRef.current = 0;
+
     setScore(0);
     setLives(3);
     setExpanded(true);
@@ -195,13 +198,19 @@ function WaitingMiniGame() {
   }, []);
 
   const closeGame = useCallback(() => {
-    if (animRef.current) cancelAnimationFrame(animRef.current);
+    if (animRef.current !== null) {
+      cancelAnimationFrame(animRef.current);
+      animRef.current = null;
+    }
+
     setPhase("idle");
     setExpanded(false);
   }, []);
 
   const togglePause = useCallback(() => {
-    setPhase((prev) => (prev === "playing" ? "paused" : "playing"));
+    setPhase((prev) =>
+      prev === "playing" ? "paused" : "playing"
+    );
   }, []);
 
   useEffect(() => {
@@ -209,20 +218,25 @@ function WaitingMiniGame() {
       if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
         keysRef.current.left = true;
       }
+
       if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
         keysRef.current.right = true;
       }
     };
+
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
         keysRef.current.left = false;
       }
+
       if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
         keysRef.current.right = false;
       }
     };
+
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
@@ -231,45 +245,80 @@ function WaitingMiniGame() {
 
   useEffect(() => {
     if (!expanded || phase !== "playing") {
-      if (animRef.current) cancelAnimationFrame(animRef.current);
+      if (animRef.current !== null) {
+        cancelAnimationFrame(animRef.current);
+        animRef.current = null;
+      }
+
       return;
     }
 
     const canvas = canvasRef.current;
     if (!canvas) return;
+
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     const width = canvas.width;
     const height = canvas.height;
+
     const basketWidth = 76;
     const basketHeight = 14;
     const basketY = height - 28;
 
     const step = (timestamp: number) => {
-      if (!lastTimeRef.current) lastTimeRef.current = timestamp;
-      const dt = Math.min((timestamp - lastTimeRef.current) / 1000, 0.05);
+      if (!lastTimeRef.current) {
+        lastTimeRef.current = timestamp;
+      }
+
+      const dt = Math.min(
+        (timestamp - lastTimeRef.current) / 1000,
+        0.05
+      );
+
       lastTimeRef.current = timestamp;
 
       const moveSpeed = 0.72;
+
       if (keysRef.current.left) {
-        basketXRef.current = Math.max(0.1, basketXRef.current - moveSpeed * dt);
+        basketXRef.current = Math.max(
+          0.1,
+          basketXRef.current - moveSpeed * dt
+        );
       }
+
       if (keysRef.current.right) {
-        basketXRef.current = Math.min(0.9, basketXRef.current + moveSpeed * dt);
+        basketXRef.current = Math.min(
+          0.9,
+          basketXRef.current + moveSpeed * dt
+        );
       }
 
       spawnTimerRef.current += dt;
-      const spawnInterval = Math.max(0.42, 0.95 - scoreRef.current * 0.002);
+
+      const spawnInterval = Math.max(
+        0.42,
+        0.95 - scoreRef.current * 0.002
+      );
+
       if (spawnTimerRef.current >= spawnInterval) {
         spawnTimerRef.current = 0;
+
         const isHazard = Math.random() < 0.24;
-        const good = GOOD_ITEMS[Math.floor(Math.random() * GOOD_ITEMS.length)];
+
+        const good =
+          GOOD_ITEMS[
+            Math.floor(Math.random() * GOOD_ITEMS.length)
+          ];
+
         itemsRef.current.push({
           id: nextIdRef.current++,
           x: 28 + Math.random() * (width - 56),
           y: -18,
-          vy: 135 + Math.random() * 85 + Math.min(scoreRef.current * 0.4, 110),
+          vy:
+            135 +
+            Math.random() * 85 +
+            Math.min(scoreRef.current * 0.4, 110),
           radius: 15,
           emoji: isHazard ? "🔥" : good.emoji,
           points: isHazard ? 0 : good.points,
@@ -279,6 +328,7 @@ function WaitingMiniGame() {
 
       const basketPxX = basketXRef.current * width;
       const remaining: FallingItem[] = [];
+
       let scoreChanged = false;
       let livesChanged = false;
 
@@ -286,7 +336,9 @@ function WaitingMiniGame() {
         item.y += item.vy * dt;
 
         const withinX =
-          Math.abs(item.x - basketPxX) <= basketWidth / 2 + item.radius * 0.55;
+          Math.abs(item.x - basketPxX) <=
+          basketWidth / 2 + item.radius * 0.55;
+
         const withinY =
           item.y + item.radius >= basketY &&
           item.y - item.radius <= basketY + basketHeight;
@@ -300,6 +352,7 @@ function WaitingMiniGame() {
             scoreChanged = true;
             updateBestScore(scoreRef.current);
           }
+
           continue;
         }
 
@@ -310,9 +363,13 @@ function WaitingMiniGame() {
 
       itemsRef.current = remaining;
 
-      if (scoreChanged) setScore(scoreRef.current);
+      if (scoreChanged) {
+        setScore(scoreRef.current);
+      }
+
       if (livesChanged) {
         setLives(livesRef.current);
+
         if (livesRef.current <= 0) {
           updateBestScore(scoreRef.current);
           setPhase("gameover");
@@ -323,6 +380,7 @@ function WaitingMiniGame() {
       ctx.clearRect(0, 0, width, height);
 
       ctx.fillStyle = "rgba(148, 163, 184, 0.22)";
+
       for (let gx = 20; gx < width; gx += 28) {
         for (let gy = 20; gy < height; gy += 28) {
           ctx.beginPath();
@@ -333,6 +391,7 @@ function WaitingMiniGame() {
 
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
+
       for (const item of itemsRef.current) {
         ctx.font = "22px sans-serif";
         ctx.fillText(item.emoji, item.x, item.y);
@@ -340,6 +399,7 @@ function WaitingMiniGame() {
 
       ctx.fillStyle = "#0f172a";
       ctx.beginPath();
+
       ctx.roundRect(
         basketPxX - basketWidth / 2,
         basketY,
@@ -347,9 +407,11 @@ function WaitingMiniGame() {
         basketHeight,
         7
       );
+
       ctx.fill();
 
       ctx.fillStyle = "#e2e8f0";
+
       ctx.fillRect(
         basketPxX - basketWidth / 2 + 10,
         basketY + 4,
@@ -361,15 +423,23 @@ function WaitingMiniGame() {
     };
 
     animRef.current = requestAnimationFrame(step);
+
     return () => {
-      if (animRef.current) cancelAnimationFrame(animRef.current);
+      if (animRef.current !== null) {
+        cancelAnimationFrame(animRef.current);
+        animRef.current = null;
+      }
     };
   }, [expanded, phase, updateBestScore]);
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const handlePointerMove = (
+    e: React.PointerEvent<HTMLCanvasElement>
+  ) => {
     if (phase !== "playing") return;
+
     const rect = e.currentTarget.getBoundingClientRect();
     const ratio = (e.clientX - rect.left) / rect.width;
+
     basketXRef.current = Math.max(0.1, Math.min(0.9, ratio));
   };
 
@@ -380,10 +450,12 @@ function WaitingMiniGame() {
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600 ring-1 ring-inset ring-amber-600/15">
             <Gamepad2 className="h-4.5 w-4.5" />
           </div>
+
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
               MineYu Catch
             </h2>
+
             <p className="text-xs text-slate-500">
               Optional mini-game while you wait
             </p>
@@ -424,7 +496,9 @@ function WaitingMiniGame() {
               <span className="font-semibold tabular-nums text-slate-900">
                 Score: {score}
               </span>
+
               <span className="text-slate-400">•</span>
+
               <span className="font-medium text-slate-600">
                 Lives: {"❤️".repeat(Math.max(0, lives)) || "0"}
               </span>
@@ -450,6 +524,7 @@ function WaitingMiniGame() {
                   )}
                 </button>
               )}
+
               <button
                 type="button"
                 onClick={startGame}
@@ -478,6 +553,7 @@ function WaitingMiniGame() {
                     <p className="text-sm font-semibold text-slate-900">
                       Game paused
                     </p>
+
                     <button
                       type="button"
                       onClick={togglePause}
@@ -494,9 +570,11 @@ function WaitingMiniGame() {
                     <p className="text-sm font-semibold text-slate-900">
                       Nice run! Final score: {score}
                     </p>
+
                     <p className="mt-1 text-xs text-slate-500">
                       Best score: {bestScore}
                     </p>
+
                     <button
                       type="button"
                       onClick={startGame}
@@ -527,47 +605,56 @@ function OrderTracking() {
 
   const fetchOrder = useCallback(
     async (mode: "initial" | "manual" | "silent" = "silent") => {
-      if (!token) {
+      if (!token || !/^[a-f0-9]{64}$/.test(token)) {
+        setOrder(null);
         setError("Invalid tracking link.");
         setLoading(false);
+        setIsRefreshing(false);
         return;
       }
 
       if (mode === "initial") setLoading(true);
       if (mode === "manual") setIsRefreshing(true);
 
-      const { data, error: rpcError } = await supabase.rpc(
-        "get_public_order_tracking",
-        {
-          p_tracking_token: token,
-        }
-      );
+      try {
+        const { data, error: rpcError } = await supabase.rpc(
+          "get_public_order_tracking",
+          {
+            p_tracking_token: token,
+          }
+        );
 
-      if (rpcError) {
-        console.error("Tracking error:", rpcError);
+        if (rpcError) {
+          console.error("Tracking error:", rpcError);
+
+          if (mode !== "silent") {
+            setError("Unable to retrieve your order. Please try again.");
+          }
+
+          return;
+        }
+
+        if (!data) {
+          setOrder(null);
+          setError(
+            "We couldn't find an order associated with this tracking link."
+          );
+          return;
+        }
+
+        setOrder(data as TrackedOrder);
+        setError("");
+        setLastUpdated(new Date());
+      } catch (err) {
+        console.error("Unexpected tracking error:", err);
+
         if (mode !== "silent") {
           setError("Unable to retrieve your order. Please try again.");
         }
+      } finally {
         setLoading(false);
         setIsRefreshing(false);
-        return;
       }
-
-      if (!data) {
-        setOrder(null);
-        setError(
-          "We couldn't find an order associated with this tracking link."
-        );
-        setLoading(false);
-        setIsRefreshing(false);
-        return;
-      }
-
-      setOrder(data as TrackedOrder);
-      setError("");
-      setLastUpdated(new Date());
-      setLoading(false);
-      setIsRefreshing(false);
     },
     [token]
   );
@@ -575,7 +662,6 @@ function OrderTracking() {
   useEffect(() => {
     fetchOrder("initial");
 
-    // Refresh order and payment status every 5 seconds.
     const interval = window.setInterval(() => {
       fetchOrder("silent");
     }, 5000);
@@ -590,6 +676,7 @@ function OrderTracking() {
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/80">
             <RefreshCw className="h-5 w-5 animate-spin text-slate-700" />
           </div>
+
           <p className="text-sm font-medium text-slate-600">
             Fetching your order details...
           </p>
@@ -605,13 +692,19 @@ function OrderTracking() {
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
             <AlertCircle className="h-7 w-7" />
           </div>
+
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">
             Order not found
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-slate-500">{error}</p>
+
+          <p className="mt-2 text-sm leading-relaxed text-slate-500">
+            {error || "We couldn't find this order."}
+          </p>
+
           <button
             onClick={() => fetchOrder("initial")}
-            className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-medium text-white transition hover:bg-slate-800 active:scale-[0.99]"
+            disabled={isRefreshing}
+            className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-medium text-white transition hover:bg-slate-800 active:scale-[0.99] disabled:opacity-60"
           >
             <RefreshCw className="h-4 w-4" />
             Try again
@@ -622,12 +715,17 @@ function OrderTracking() {
   }
 
   const normalizedStatus =
-    statusAliases[order.status.toLowerCase()] ?? order.status.toLowerCase();
+    statusAliases[order.status.toLowerCase()] ??
+    order.status.toLowerCase();
+
   const isCancelled = normalizedStatus === "cancelled";
-  const deliveryMethod = order.delivery_method?.toLowerCase().trim() ?? "";
+  const deliveryMethod =
+    order.delivery_method?.toLowerCase().trim() ?? "";
+
   const isPickup = deliveryMethod === "pickup";
   const isDelivery = !isPickup;
-  const isFinished = isCancelled || normalizedStatus === "completed";
+  const isFinished =
+    isCancelled || normalizedStatus === "completed";
 
   const orderSteps = [
     {
@@ -672,7 +770,9 @@ function OrderTracking() {
     (step) => step.key === normalizedStatus
   );
 
-  const paymentStatus = order.payment_status?.toLowerCase() ?? "unpaid";
+  const paymentStatus =
+    order.payment_status?.toLowerCase() ?? "unpaid";
+
   const badge = statusConfig[normalizedStatus] ?? {
     label: order.status.replaceAll("_", " "),
     pillClass: "bg-slate-100 text-slate-700 ring-slate-500/20",
@@ -685,12 +785,16 @@ function OrderTracking() {
         {/* Top Brand Bar */}
         <header className="flex items-center justify-between px-1 pb-2">
           <div className="flex items-center gap-2.5">
-              <img src="/flat-logo.png" alt="" className="w-10"/>
+            <img src="/flat-logo.png" alt="MineYu" className="w-10" />
+
             <div>
               <span className="block text-base font-bold leading-none tracking-tight text-slate-900">
                 MineYu
               </span>
-              <span className="text-xs text-slate-500">Order Tracking</span>
+
+              <span className="text-xs text-slate-500">
+                Order Tracking
+              </span>
             </div>
           </div>
 
@@ -700,8 +804,11 @@ function OrderTracking() {
             className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-sm ring-1 ring-slate-200/80 transition hover:bg-slate-50 active:scale-95 disabled:opacity-60"
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`}
+              className={`h-3.5 w-3.5 ${
+                isRefreshing ? "animate-spin" : ""
+              }`}
             />
+
             {isRefreshing ? "Refreshing" : "Refresh"}
           </button>
         </header>
@@ -714,29 +821,26 @@ function OrderTracking() {
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
                   Order Number
                 </p>
+
                 <h1 className="mt-1 text-3xl font-bold tracking-tight tabular-nums text-slate-900">
                   #{order.order_number}
                 </h1>
-                {order.customer_name && (
-                  <p className="mt-1 text-sm text-slate-500">
-                    For{" "}
-                    <span className="font-medium text-slate-700">
-                      {order.customer_name}
-                    </span>
-                  </p>
-                )}
               </div>
 
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold capitalize ring-1 ring-inset ${badge.pillClass}`}
               >
-                <span className={`h-1.5 w-1.5 rounded-full ${badge.dotClass}`} />
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${badge.dotClass}`}
+                />
+
                 {badge.label}
               </span>
             </div>
 
             <div className="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
               <Clock className="h-3.5 w-3.5 text-slate-400" />
+
               <span>
                 Placed on{" "}
                 {new Date(order.created_at).toLocaleString("en-PH", {
@@ -752,10 +856,12 @@ function OrderTracking() {
             {isCancelled ? (
               <div className="flex items-start gap-3 rounded-2xl bg-rose-50 p-4 ring-1 ring-inset ring-rose-600/15">
                 <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+
                 <div>
                   <p className="text-sm font-semibold text-rose-900">
                     Order cancelled
                   </p>
+
                   <p className="mt-0.5 text-xs text-rose-700">
                     This order has been cancelled and will not be fulfilled.
                   </p>
@@ -764,7 +870,9 @@ function OrderTracking() {
             ) : (
               <div className="space-y-0">
                 {orderSteps.map((step, index) => {
-                  const isCompleted = currentStep >= 0 && index < currentStep;
+                  const isCompleted =
+                    currentStep >= 0 && index < currentStep;
+
                   const isActive = index === currentStep;
                   const isLast = index === orderSteps.length - 1;
                   const Icon = step.icon;
@@ -774,7 +882,9 @@ function OrderTracking() {
                       {!isLast && (
                         <div
                           className={`absolute left-[15px] top-8 bottom-0 w-0.5 transition-colors ${
-                            isCompleted ? "bg-emerald-500" : "bg-slate-200"
+                            isCompleted
+                              ? "bg-emerald-500"
+                              : "bg-slate-200"
                           }`}
                         />
                       )}
@@ -795,7 +905,11 @@ function OrderTracking() {
                         )}
                       </div>
 
-                      <div className={`min-w-0 flex-1 ${isLast ? "pb-0" : "pb-6"}`}>
+                      <div
+                        className={`min-w-0 flex-1 ${
+                          isLast ? "pb-0" : "pb-6"
+                        }`}
+                      >
                         <p
                           className={`text-sm font-semibold leading-8 ${
                             isActive
@@ -807,7 +921,9 @@ function OrderTracking() {
                         >
                           {step.label}
                         </p>
-                        {(isActive || (currentStep === -1 && index === 0)) && (
+
+                        {(isActive ||
+                          (currentStep === -1 && index === 0)) && (
                           <p className="-mt-1 text-xs text-slate-500">
                             {step.description}
                           </p>
@@ -832,18 +948,22 @@ function OrderTracking() {
               <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
                 <CreditCard className="h-4 w-4" />
               </div>
+
               <h2 className="text-sm font-semibold">Payment</h2>
             </div>
 
             <div className="space-y-2.5 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-500">Method</span>
+
                 <span className="font-semibold uppercase text-slate-900">
                   {order.payment_method || "—"}
                 </span>
               </div>
+
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-500">Status</span>
+
                 <span
                   className={`font-semibold ${
                     paymentStatus === "paid"
@@ -862,10 +982,12 @@ function OrderTracking() {
             {paymentStatus === "paid" ? (
               <div className="mt-4 flex items-start gap-2.5 rounded-2xl bg-emerald-50 p-3 ring-1 ring-inset ring-emerald-600/15">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-emerald-900">
                     Confirmed
                   </p>
+
                   {order.paid_at && (
                     <p className="mt-0.5 text-[11px] text-emerald-700">
                       {new Date(order.paid_at).toLocaleString("en-PH", {
@@ -885,12 +1007,13 @@ function OrderTracking() {
             )}
           </section>
 
-          {/* Delivery Card */}
+          {/* Pickup / Delivery Card */}
           <section className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-200/80">
             <div className="mb-3.5 flex items-center gap-2 text-slate-900">
               <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
                 <MapPin className="h-4 w-4" />
               </div>
+
               <h2 className="text-sm font-semibold">
                 {isPickup ? "Pickup" : "Delivery"}
               </h2>
@@ -899,36 +1022,31 @@ function OrderTracking() {
             <span className="inline-block rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-700">
               {order.delivery_method || "Not specified"}
             </span>
-
-            {order.delivery_address && (
-              <p className="mt-3 text-xs leading-relaxed text-slate-600">
-                {order.delivery_address}
-              </p>
-            )}
-
-            {order.notes && (
-              <div className="mt-3 border-t border-slate-100 pt-3">
-                <p className="text-[11px] font-medium text-slate-400">
-                  Order notes
-                </p>
-                <p className="mt-0.5 text-xs text-slate-700">{order.notes}</p>
-              </div>
-            )}
           </section>
         </div>
 
-        {/* Order Summary / Items */}
+        {/* Order Summary */}
         <section className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-slate-200/80">
           <div className="mb-5 flex items-center justify-between">
             <div className="flex items-center gap-2 text-slate-900">
               <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
                 <ShoppingBag className="h-4 w-4" />
               </div>
-              <h2 className="text-sm font-semibold">Order summary</h2>
+
+              <h2 className="text-sm font-semibold">
+                Order summary
+              </h2>
             </div>
+
             <span className="text-xs font-medium text-slate-400">
-              {order.items.reduce((sum, item) => sum + item.quantity, 0)}{" "}
-              {order.items.reduce((sum, item) => sum + item.quantity, 0) === 1
+              {order.items.reduce(
+                (sum, item) => sum + item.quantity,
+                0
+              )}{" "}
+              {order.items.reduce(
+                (sum, item) => sum + item.quantity,
+                0
+              ) === 1
                 ? "item"
                 : "items"}
             </span>
@@ -944,22 +1062,23 @@ function OrderTracking() {
                   <span className="flex h-6 min-w-6 items-center justify-center rounded-lg bg-slate-100 px-1.5 text-xs font-semibold tabular-nums text-slate-700">
                     {item.quantity}×
                   </span>
+
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-slate-900">
                       {item.product_name}
                     </p>
+
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
-                      {item.size_name && <span>{item.size_name}</span>}
+                      {item.size_name && (
+                        <span>{item.size_name}</span>
+                      )}
+
                       {item.size_name && <span>•</span>}
+
                       <span className="tabular-nums">
                         {money(item.unit_price)} each
                       </span>
                     </div>
-                    {item.item_note && (
-                      <p className="mt-1 rounded-lg bg-slate-50 px-2 py-1 text-[11px] italic text-slate-500">
-                        “{item.item_note}”
-                      </p>
-                    )}
                   </div>
                 </div>
 
@@ -973,6 +1092,7 @@ function OrderTracking() {
           <div className="mt-5 space-y-2 border-t border-dashed border-slate-200 pt-4 text-sm">
             <div className="flex justify-between text-slate-500">
               <span>Subtotal</span>
+
               <span className="tabular-nums text-slate-700">
                 {money(order.subtotal)}
               </span>
@@ -980,13 +1100,19 @@ function OrderTracking() {
 
             <div className="flex justify-between text-slate-500">
               <span>Delivery fee</span>
+
               <span className="tabular-nums text-slate-700">
-                {order.delivery_fee === 0 ? "Free" : money(order.delivery_fee)}
+                {order.delivery_fee === 0
+                  ? "Free"
+                  : money(order.delivery_fee)}
               </span>
             </div>
 
             <div className="flex items-baseline justify-between border-t border-slate-100 pt-3">
-              <span className="text-sm font-semibold text-slate-900">Total</span>
+              <span className="text-sm font-semibold text-slate-900">
+                Total
+              </span>
+
               <span className="text-lg font-bold tracking-tight tabular-nums text-slate-900">
                 {money(order.total)}
               </span>
@@ -999,8 +1125,10 @@ function OrderTracking() {
           <div className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-[11px] text-slate-500 ring-1 ring-slate-200/80">
             <span className="relative flex h-2 w-2">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+
               <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
             </span>
+
             {lastUpdated
               ? `Live updates · Last checked ${lastUpdated.toLocaleTimeString(
                   "en-PH"
@@ -1008,7 +1136,9 @@ function OrderTracking() {
               : "Connecting to live updates..."}
           </div>
 
-          <p className="mt-1 text-xs text-slate-400">Powered by MineYu</p>
+          <p className="mt-1 text-xs text-slate-400">
+            Powered by MineYu
+          </p>
         </footer>
       </div>
     </main>
@@ -1016,4 +1146,3 @@ function OrderTracking() {
 }
 
 export default OrderTracking;
-

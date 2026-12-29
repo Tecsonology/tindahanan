@@ -5,11 +5,12 @@ import React, {
   useCallback,
   useDeferredValue,
 } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { getStoreBySlug } from "./helper/GetStoreBySlug";
 import { supabase } from "./lib/supabase";
 import StoreHero from "./StoreHero";
 import ReportModal from "./components/reports/ReportModal";
+import { saveCustomerOrder } from "./helper/customerOrders";
 
 import type {
   Store,
@@ -816,6 +817,16 @@ function StorePage() {
         savedOrder.tracking_token
       )}`;
 
+      // Save only the tracking reference and basic display details locally.
+      // The full order and its status remain securely stored in Supabase.
+      saveCustomerOrder({
+        trackingToken: savedOrder.tracking_token,
+        orderNumber: savedOrder.order_number,
+        storeName: store.name,
+        storeSlug: store.slug,
+        savedAt: new Date().toISOString(),
+      });
+
       setCart([]);
       setIsCartOpen(false);
       setCheckoutStep(1);
@@ -1140,6 +1151,12 @@ function StorePage() {
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
+                <Link
+                  to="/my-orders"
+                  className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold backdrop-blur-md transition ${t.glassBtn}`}
+                >
+                  My Orders
+                </Link>
                 <span
                   className={`hidden items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-semibold backdrop-blur-md sm:inline-flex ${
                     store.status === "active"

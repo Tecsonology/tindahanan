@@ -14,6 +14,63 @@ function createSlug(value: string) {
     .replace(/^-|-$/g, "");
 }
 
+type CategoryIndustry = {
+  examples: string;
+  description: string;
+};
+
+const INDUSTRY_CATEGORY_SETTINGS: Record<string, CategoryIndustry> = {
+  food_beverage: {
+    examples: "e.g. Coffee, Milk Tea, Snacks, Meals",
+    description: "Group your food, drinks, and menu items into categories.",
+  },
+  fashion_apparel: {
+    examples: "e.g. Tops, Bottoms, Dresses, Accessories",
+    description: "Organize your clothing, apparel, and fashion collections.",
+  },
+  beauty_personal_care: {
+    examples: "e.g. Skincare, Makeup, Hair Care, Fragrances",
+    description: "Organize your beauty and personal care products.",
+  },
+  health_wellness: {
+    examples: "e.g. Vitamins, Supplements, Fitness, Wellness",
+    description: "Group your health and wellness products or offerings.",
+  },
+  electronics_gadgets: {
+    examples: "e.g. Smartphones, Accessories, Audio, Computers",
+    description: "Organize your electronics, gadgets, and accessories.",
+  },
+  home_living: {
+    examples: "e.g. Furniture, Kitchenware, Decorations, Lighting",
+    description: "Organize your home, furniture, and lifestyle products.",
+  },
+  grocery_convenience: {
+    examples: "e.g. Beverages, Snacks, Dairy, Household Essentials",
+    description: "Group your grocery and everyday convenience products.",
+  },
+  retail_general: {
+    examples: "e.g. New Arrivals, Best Sellers, Accessories",
+    description: "Organize your products into easy-to-browse collections.",
+  },
+  arts_crafts_gifts: {
+    examples: "e.g. Handmade Items, Gift Sets, Art Prints, Crafts",
+    description: "Organize your handmade products, crafts, and gifts.",
+  },
+  services: {
+    examples: "e.g. Basic Services, Premium Packages, Consultations",
+    description: "Group your services, packages, and available offerings.",
+  },
+  other: {
+    examples: "e.g. General, Featured, New Arrivals",
+    description: "Organize your products or offerings into categories.",
+  },
+};
+
+const DEFAULT_CATEGORY_SETTINGS: CategoryIndustry = {
+  examples: "e.g. General, Featured, New Arrivals",
+  description: "Organize your products or offerings into categories.",
+};
+
 function EditCategoryPage() {
   const navigate = useNavigate();
   const { categoryId } = useParams();
@@ -24,6 +81,10 @@ function EditCategoryPage() {
 
   const requestedStoreId = searchParams.get("storeId");
   const storeId = requestedStoreId || selectedStore?.id || "";
+
+  const industrySettings =
+    INDUSTRY_CATEGORY_SETTINGS[selectedStore?.industry || ""] ||
+    DEFAULT_CATEGORY_SETTINGS;
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -53,6 +114,7 @@ function EditCategoryPage() {
       try {
         setLoading(true);
         setError("");
+        setNotFound(false);
 
         const { data, error: fetchError } = await supabase
           .from("categories")
@@ -116,9 +178,15 @@ function EditCategoryPage() {
     }
 
     const trimmedName = name.trim();
+    const trimmedImageUrl = imageUrl.trim();
 
     if (!trimmedName) {
       setError("Category name is required.");
+      return;
+    }
+
+    if (trimmedName.length > 100) {
+      setError("Category name cannot exceed 100 characters.");
       return;
     }
 
@@ -131,9 +199,9 @@ function EditCategoryPage() {
       return;
     }
 
-    if (imageUrl.trim()) {
+    if (trimmedImageUrl) {
       try {
-        const parsed = new URL(imageUrl.trim());
+        const parsed = new URL(trimmedImageUrl);
 
         if (!["http:", "https:"].includes(parsed.protocol)) {
           throw new Error("Invalid URL protocol");
@@ -153,7 +221,7 @@ function EditCategoryPage() {
           name: trimmedName,
           slug: createSlug(trimmedName),
           description: description.trim() || null,
-          image_url: imageUrl.trim() || null,
+          image_url: trimmedImageUrl || null,
           sort_order: Number(sortOrder),
           is_active: isActive,
           updated_at: new Date().toISOString(),
@@ -283,7 +351,7 @@ function EditCategoryPage() {
               Category Information
             </h2>
             <p className="text-xs text-gray-400 mt-1">
-              Update the basic information of your category.
+              {industrySettings.description}
             </p>
           </div>
 
@@ -297,7 +365,7 @@ function EditCategoryPage() {
               maxLength={100}
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="e.g. Beverages"
+              placeholder={industrySettings.examples}
               className="w-full px-4 py-3 border border-gray-200 rounded-xl outline-none focus:border-orange-400 text-sm"
             />
           </div>
@@ -340,7 +408,7 @@ function EditCategoryPage() {
               Category Image
             </h2>
             <p className="text-xs text-gray-400 mt-1">
-              Provide an image URL for this category.
+              Add an image to help customers recognize this category.
             </p>
           </div>
 
@@ -390,6 +458,7 @@ function EditCategoryPage() {
               onChange={(event) => setSortOrder(event.target.value)}
               className="w-full px-4 py-3 border border-gray-200 rounded-xl outline-none focus:border-orange-400 text-sm"
             />
+
             <p className="text-xs text-gray-400 mt-2">
               Lower numbers appear first.
             </p>

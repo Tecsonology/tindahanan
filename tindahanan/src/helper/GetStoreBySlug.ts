@@ -10,6 +10,7 @@ import type {
   StorePayment,
   DeliveryMethod,
   StoreStatus,
+  StoreIndustry
 } from "../types";
 
 // ============================================
@@ -20,6 +21,7 @@ type DatabaseStore = {
   id: string;
   slug: string;
   name: string;
+  industry: StoreIndustry | null;
   tagline: string | null;
   description: string | null;
   logo: string | null;
@@ -104,9 +106,7 @@ const mapStoreStatus = (status: string): StoreStatus => {
   }
 };
 
-const mapProductStatus = (
-  status: string
-): Product["status"] => {
+const mapProductStatus = (status: string): Product["status"] => {
   switch (status.toLowerCase()) {
     case "soldout":
     case "sold_out":
@@ -131,8 +131,6 @@ export const getStoreBySlug = async (
   slug: string
 ): Promise<Store | undefined> => {
   // 1. GET STORE
-  // Select only public information.
-  // Do not expose owner_name, owner_phone, or owner_email.
 
   const { data: storeData, error: storeError } = await supabase
     .from("stores")
@@ -140,6 +138,7 @@ export const getStoreBySlug = async (
       id,
       slug,
       name,
+      industry,
       tagline,
       description,
       logo,
@@ -335,26 +334,25 @@ export const getStoreBySlug = async (
 
   // 6. MAP PAYMENTS
 
- // 6. MAP PAYMENTS
-const savedPaymentDetails: StorePayment[] = Array.isArray(store.payments)
-  ? store.payments
-  : [];
+  const savedPaymentDetails: StorePayment[] = Array.isArray(store.payments)
+    ? store.payments
+    : [];
 
-const enabledPaymentMethods: StorePayment["method"][] =
-  Array.isArray(store.payment_methods)
-    ? store.payment_methods.filter(
-        (method): method is StorePayment["method"] =>
-          ["gcash", "maya", "bank", "cod", "cash"].includes(method)
-      )
-    : savedPaymentDetails.map((payment) => payment.method);
+  const enabledPaymentMethods: StorePayment["method"][] =
+    Array.isArray(store.payment_methods)
+      ? store.payment_methods.filter(
+          (method): method is StorePayment["method"] =>
+            ["gcash", "maya", "bank", "cod", "cash"].includes(method)
+        )
+      : savedPaymentDetails.map((payment) => payment.method);
 
-const payments: StorePayment[] = enabledPaymentMethods.map((method) => {
-  const existingPayment = savedPaymentDetails.find(
-    (payment) => payment.method === method
-  );
+  const payments: StorePayment[] = enabledPaymentMethods.map((method) => {
+    const existingPayment = savedPaymentDetails.find(
+      (payment) => payment.method === method
+    );
 
-  return existingPayment ?? { method };
-});
+    return existingPayment ?? { method };
+  });
 
   // 7. RETURN STORE
 
@@ -362,6 +360,8 @@ const payments: StorePayment[] = enabledPaymentMethods.map((method) => {
     id: store.id,
     slug: store.slug,
     name: store.name,
+
+    industry: store.industry ?? "other",
 
     tagline: store.tagline ?? undefined,
     description: store.description ?? undefined,

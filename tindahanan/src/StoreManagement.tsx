@@ -34,21 +34,28 @@ function StoreManagement() {
         active: "active",
         paused: "inactive",
         closed: "suspended",
-        suspended: "suspended"
+        suspended: "suspended",
       };
 
       const { error: insertError } = await supabase
         .from("stores")
         .insert({
           owner_id: user.id,
+
+          // Basic information
           name: data.name,
           slug: data.slug,
+          industry: data.industry,
           tagline: data.tagline || null,
           description: data.description || null,
+
+          // Branding
           logo: data.logo || null,
           cover_image: data.coverImage || null,
           brand_color: data.color,
           secondary_color: data.secondaryColor || null,
+
+          // Contact information
           contacts: data.contacts ?? [],
           messenger_url: data.messengerUrl || null,
           address: data.address || null,
@@ -56,14 +63,22 @@ function StoreManagement() {
           city: data.city || null,
           google_maps_url: data.googleMapsUrl || null,
           hours: data.hours ?? null,
+
+          // Fulfillment
           delivery_methods: data.deliveryMethods,
           delivery_fee: data.deliveryFee ?? 0,
           delivery_note: data.deliveryNote || null,
+
+          // Payments
           payment_methods: data.payments.map((payment) => payment.method),
           payments: data.payments,
+
+          // Owner information
           owner_name: data.ownerName || null,
           owner_phone: data.ownerPhone || null,
           owner_email: data.ownerEmail || null,
+
+          // Subscription and status
           plan: data.plan,
           status: statusMap[data.status],
           is_featured: false,

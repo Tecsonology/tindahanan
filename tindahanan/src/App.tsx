@@ -30,6 +30,7 @@ import NewProductPage from "./components/products/NewProductPage";
 import EditProductPage from "./components/products/EditProductPage";
 import SuperAdminDashboard from "./components/super-admin/SuperAdminDashboard";
 import OrderTracking from "./pages/OrderTracking";
+import MyOrders from "./MyOrders";
 
 // SUPER ADMIN
 
@@ -42,6 +43,7 @@ function App() {
         <Route path="/" element={<Homepage />} />
         <Route path="/t/:slug" element={<StorePage />} />
         <Route path="/track/:token" element={<OrderTracking />} />
+        <Route path="/my-orders" element={<MyOrders />} />
 
 
         {/* AUTH ROUTES */}

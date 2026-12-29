@@ -14,9 +14,10 @@ import {
   Sparkles,
   ChevronRight,
   ChefHat,
+  Crown,
 } from "lucide-react";
 
-import StoreSelector from "./StoreSelector";
+import { useDashboardStore } from "./DashboardStoreContext";
 
 interface DashboardSidebarProps {
   open: boolean;
@@ -64,7 +65,33 @@ const navigation = [
 ];
 
 function DashboardSidebar({ open, onClose }: DashboardSidebarProps) {
+
+
+
   const navigate = useNavigate();
+const { selectedStore } = useDashboardStore();
+
+const currentPlan = selectedStore?.plan ?? "starter";
+
+const planDetails: Record<string, { label: string; color: string }> = {
+  free: {
+    label: "Free Plan",
+    color: "bg-zinc-100 text-zinc-600",
+  },
+  pro: {
+    label: "Pro Plan",
+    color: "bg-orange-100 text-orange-700",
+  },
+  business: {
+    label: "Business Plan",
+    color: "bg-purple-100 text-purple-700",
+  },
+};
+
+const activePlan = planDetails[currentPlan.toLowerCase()] ?? {
+  label: `${currentPlan} Plan`,
+  color: "bg-zinc-100 text-zinc-600",
+};
 
   return (
     <>
@@ -111,10 +138,32 @@ function DashboardSidebar({ open, onClose }: DashboardSidebarProps) {
           </button>
         </div>
 
-        {/* STORE SELECTOR */}
-        <div className="px-4 pt-4">
-          <StoreSelector />
-        </div>
+        {/* CURRENT STORE PLAN */}
+<div className="px-4 pt-4">
+  <div className="flex items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50/80 p-3">
+    <div className="flex min-w-0 items-center gap-3">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-orange-100 text-orange-600">
+        <Crown size={17} />
+      </div>
+
+      <div className="min-w-0">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+          Current Plan
+        </p>
+
+        <p className="truncate text-sm font-bold text-zinc-900">
+          {activePlan.label}
+        </p>
+      </div>
+    </div>
+
+    <span
+      className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-bold ${activePlan.color}`}
+    >
+      {currentPlan.toUpperCase()}
+    </span>
+  </div>
+</div>
 
         {/* NAVIGATION */}
         <nav className="flex-1 space-y-6 overflow-y-auto px-3.5 py-6">
@@ -198,7 +247,7 @@ function DashboardSidebar({ open, onClose }: DashboardSidebarProps) {
               Unlock more tools and manage multiple storefronts with MineYu.
             </p>
           </div>
-
+       
           <button
             type="button"
             onClick={() => {

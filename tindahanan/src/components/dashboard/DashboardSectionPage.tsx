@@ -32,9 +32,11 @@ import {
   Upload,
   Download,
   CheckCircle2,
+  Search
 } from "lucide-react";
 
 import type { ElementType } from "react";
+import type { StoreIndustry } from "../../types";
 
 import { supabase } from "../../lib/supabase";
 import { useDashboardStore } from "../../components/dashboard/DashboardStoreContext";
@@ -199,7 +201,7 @@ const sections: Record<
     features: [
       "Add new products",
       "Edit product information",
-      "Manage prices and sizes",
+      "Manage prices and product options",
       "Update product availability",
     ],
   },
@@ -290,6 +292,177 @@ const formatDate = (date: string) =>
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(date));
+
+type IndustryCatalogExample = {
+  optionLabel: string;
+  productName: string;
+  categoryName: string;
+  description: string;
+  price: number;
+  options: string;
+  categories: Array<{ name: string; description: string }>;
+};
+
+const INDUSTRY_CATALOG_EXAMPLES: Record<StoreIndustry, IndustryCatalogExample> = {
+  food_beverage: {
+    optionLabel: "Variants",
+    productName: "Iced Coffee",
+    categoryName: "Coffee",
+    description: "Freshly prepared iced coffee.",
+    price: 59,
+    options: "Hot:59:|Iced:69:",
+    categories: [
+      { name: "Coffee", description: "Hot and iced coffee selections." },
+      { name: "Milk Tea", description: "Milk tea drinks and signature blends." },
+      { name: "Snacks", description: "Snacks and light bites." },
+    ],
+  },
+  fashion_apparel: {
+    optionLabel: "Sizes",
+    productName: "Classic T-Shirt",
+    categoryName: "Tops",
+    description: "Everyday apparel in multiple sizes.",
+    price: 399,
+    options: "Small:399:|Medium:399:|Large:429:|XL:449:",
+    categories: [
+      { name: "Tops", description: "Shirts, blouses, and other tops." },
+      { name: "Bottoms", description: "Pants, shorts, and skirts." },
+      { name: "Accessories", description: "Fashion accessories and add-ons." },
+    ],
+  },
+  beauty_personal_care: {
+    optionLabel: "Variants",
+    productName: "Daily Moisturizer",
+    categoryName: "Skincare",
+    description: "Daily moisturizer for personal care.",
+    price: 299,
+    options: "30ml:299:|50ml:449:|100ml:799:",
+    categories: [
+      { name: "Skincare", description: "Skincare and facial care products." },
+      { name: "Hair Care", description: "Hair care and styling products." },
+      { name: "Body Care", description: "Bath and body care essentials." },
+    ],
+  },
+  health_wellness: {
+    optionLabel: "Pack Options",
+    productName: "Wellness Pack",
+    categoryName: "Wellness",
+    description: "Wellness product with different pack options.",
+    price: 250,
+    options: "30 Pieces:250:|60 Pieces:450:",
+    categories: [
+      { name: "Wellness", description: "General wellness products." },
+      { name: "Personal Care", description: "Personal care essentials." },
+      { name: "Fitness", description: "Fitness and activity essentials." },
+    ],
+  },
+  electronics_gadgets: {
+    optionLabel: "Options",
+    productName: "Wireless Earbuds",
+    categoryName: "Audio",
+    description: "Wireless audio accessory.",
+    price: 1299,
+    options: "Black:1299:|White:1299:",
+    categories: [
+      { name: "Audio", description: "Headphones, speakers, and audio gear." },
+      { name: "Accessories", description: "Device accessories and add-ons." },
+      { name: "Gadgets", description: "Electronic gadgets and devices." },
+    ],
+  },
+  home_living: {
+    optionLabel: "Options",
+    productName: "Storage Organizer",
+    categoryName: "Home Organization",
+    description: "Practical organizer for everyday home use.",
+    price: 249,
+    options: "Small:249:|Large:399:|Set of 2:449:",
+    categories: [
+      { name: "Home Organization", description: "Storage and organization items." },
+      { name: "Kitchen", description: "Kitchen tools and essentials." },
+      { name: "Decor", description: "Home decor and accents." },
+    ],
+  },
+  grocery_convenience: {
+    optionLabel: "Pack Sizes",
+    productName: "Ground Coffee",
+    categoryName: "Pantry",
+    description: "Ground coffee available in different pack sizes.",
+    price: 120,
+    options: "250g:120:|500g:220:|1kg:410:",
+    categories: [
+      { name: "Pantry", description: "Pantry and dry goods." },
+      { name: "Beverages", description: "Drinks and beverage products." },
+      { name: "Household", description: "Everyday household essentials." },
+    ],
+  },
+  retail_general: {
+    optionLabel: "Options",
+    productName: "Everyday Item",
+    categoryName: "General",
+    description: "A sample item for your store catalog.",
+    price: 199,
+    options: "Standard:199:|Premium:249:",
+    categories: [
+      { name: "General", description: "General merchandise and everyday items." },
+      { name: "Accessories", description: "Accessories and add-ons." },
+      { name: "New Arrivals", description: "Recently added products." },
+    ],
+  },
+  arts_crafts_gifts: {
+    optionLabel: "Options",
+    productName: "Personalized Gift Set",
+    categoryName: "Gifts",
+    description: "A customizable gift item for special occasions.",
+    price: 350,
+    options: "Standard:350:|Gift Set:550:|Custom:650:",
+    categories: [
+      { name: "Gifts", description: "Gift items for different occasions." },
+      { name: "Handmade", description: "Handmade and crafted products." },
+      { name: "Personalized", description: "Custom and personalized creations." },
+    ],
+  },
+  services: {
+    optionLabel: "Packages",
+    productName: "Basic Service Package",
+    categoryName: "Packages",
+    description: "A service offering with selectable packages.",
+    price: 500,
+    options: "Basic:500:|Standard:900:|Premium:1500:",
+    categories: [
+      { name: "Packages", description: "Service packages and bundles." },
+      { name: "Consultation", description: "Consultation and advisory services." },
+      { name: "Other Services", description: "Additional service offerings." },
+    ],
+  },
+  other: {
+    optionLabel: "Options",
+    productName: "Sample Product",
+    categoryName: "General",
+    description: "A sample item for your store catalog.",
+    price: 100,
+    options: "Standard:100:|Premium:150:",
+    categories: [
+      { name: "General", description: "General products and offerings." },
+      { name: "Featured", description: "Featured items and offerings." },
+      { name: "Other", description: "Other store offerings." },
+    ],
+  },
+};
+
+const getIndustryCatalogExample = (
+  industry?: StoreIndustry
+): IndustryCatalogExample =>
+  INDUSTRY_CATALOG_EXAMPLES[industry ?? "other"] ??
+  INDUSTRY_CATALOG_EXAMPLES.other;
+
+const createCategorySlug = (name: string): string =>
+  name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 
 const getStatusStyle = (status: string) => {
   switch (status) {
@@ -438,10 +611,12 @@ function DashboardSectionPage() {
   const section = sections[sectionKey];
 
   const { selectedStore, loading: storeLoading } = useDashboardStore();
+  const industryExample = getIndustryCatalogExample(selectedStore?.industry);
 
   // Products & Categories
   const [products, setProducts] = useState<ProductWithDetails[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [productSearch, setProductSearch] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [productToDelete, setProductToDelete] =
     useState<ProductWithDetails | null>(null);
@@ -851,35 +1026,25 @@ function DashboardSectionPage() {
   const handleDownloadImportTemplate = () => {
     const sampleData = [
       {
-        name: "Americano",
-        category: "Coffee",
-        description: "Classic espresso-based coffee.",
-        price: 59,
+        name: industryExample.productName,
+        category: industryExample.categoryName,
+        description: industryExample.description,
+        price: industryExample.price,
         stock: "",
         status: "available",
         is_featured: "no",
         image_url: "",
         sort_order: 1,
-        sizes: "Hot:59:|Iced:69:",
-      },
-      {
-        name: "Wintermelon",
-        category: "Milktea",
-        description: "Refreshing wintermelon milk tea.",
-        price: 69,
-        stock: "",
-        status: "available",
-        is_featured: "no",
-        image_url: "",
-        sort_order: 2,
-        sizes: "Small:69:|Big:79:",
+        // Keep the existing "sizes" spreadsheet column for compatibility.
+        // It can represent sizes, variants, packages, or other product options.
+        sizes: industryExample.options,
       },
     ];
 
     const worksheet = XLSX.utils.json_to_sheet(sampleData);
     worksheet["!cols"] = [
       { wch: 26 },
-      { wch: 16 },
+      { wch: 20 },
       { wch: 45 },
       { wch: 10 },
       { wch: 10 },
@@ -887,13 +1052,57 @@ function DashboardSectionPage() {
       { wch: 12 },
       { wch: 28 },
       { wch: 10 },
-      { wch: 30 },
+      { wch: 34 },
     ];
 
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Products");
     XLSX.writeFile(workbook, "mineyu-products-template.xlsx");
   };
+
+    const handleExportProducts = () => {
+    if (products.length === 0) return;
+
+    const exportData = products.map((product) => {
+      const formattedSizes = product.sizes
+        .map((s) => `${s.size_name}:${s.price}:${s.stock ?? ""}`)
+        .join("|");
+
+      return {
+        name: product.name,
+        category: product.categoryName === "Uncategorized" ? "" : product.categoryName,
+        description: product.description ?? "",
+        price: product.price,
+        stock: product.stock ?? "",
+        status: product.status,
+        is_featured: product.is_featured ? "yes" : "no",
+        image_url: getProductImage(product) ?? "",
+        sort_order: product.sort_order,
+        sizes: formattedSizes,
+      };
+    });
+
+    const worksheet = XLSX.utils.json_to_sheet(exportData);
+    worksheet["!cols"] = [
+      { wch: 26 },
+      { wch: 20 },
+      { wch: 45 },
+      { wch: 10 },
+      { wch: 10 },
+      { wch: 12 },
+      { wch: 12 },
+      { wch: 28 },
+      { wch: 10 },
+      { wch: 34 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Products");
+
+    const storeSlug = selectedStore?.slug || "store";
+    XLSX.writeFile(workbook, `${storeSlug}-products.xlsx`);
+  };
+
 
   const handleImportFileChange = async (
     e: React.ChangeEvent<HTMLInputElement>
@@ -1009,6 +1218,7 @@ function DashboardSectionPage() {
           (name, index) => ({
             store_id: selectedStore.id,
             name,
+            slug: createCategorySlug(name),
             sort_order: categories.length + index,
             is_active: true,
           })
@@ -1120,41 +1330,20 @@ function DashboardSectionPage() {
   };
 
   const handleDownloadCategoryTemplate = () => {
-    const sampleCategories = [
-      {
-        name: "Coffee",
-        description: "Hot and iced espresso-based drinks.",
+    const sampleCategories = industryExample.categories.map(
+      (category, index) => ({
+        name: category.name,
+        description: category.description,
         image_url: "",
-        sort_order: 1,
+        sort_order: index + 1,
         is_active: "yes",
-      },
-      {
-        name: "Milktea",
-        description: "Small and big milk tea selections.",
-        image_url: "",
-        sort_order: 2,
-        is_active: "yes",
-      },
-      {
-        name: "Fruit Soda",
-        description: "Sparkling fruit sodas.",
-        image_url: "",
-        sort_order: 3,
-        is_active: "yes",
-      },
-      {
-        name: "Ube Series",
-        description: "Signature ube coffee and latte blends.",
-        image_url: "",
-        sort_order: 4,
-        is_active: "yes",
-      },
-    ];
+      })
+    );
 
     const worksheet = XLSX.utils.json_to_sheet(sampleCategories);
     worksheet["!cols"] = [
-      { wch: 22 },
-      { wch: 42 },
+      { wch: 24 },
+      { wch: 48 },
       { wch: 28 },
       { wch: 12 },
       { wch: 12 },
@@ -1261,6 +1450,7 @@ function DashboardSectionPage() {
       const payload = validCategoryRows.map((row) => ({
         store_id: selectedStore.id,
         name: row.name,
+        slug: createCategorySlug(row.name),
         description: row.description,
         image_url: row.image_url,
         sort_order: row.sort_order,
@@ -1511,7 +1701,7 @@ function DashboardSectionPage() {
     </div>
   );
 
-  const renderProducts = () => {
+    const renderProducts = () => {
     if (loading || storeLoading) return renderLoading();
     if (error) return renderError();
 
@@ -1532,146 +1722,212 @@ function DashboardSectionPage() {
       );
     }
 
+    const search = productSearch.trim().toLowerCase();
+    const filteredProducts = products.filter((product) => {
+      if (!search) return true;
+      return (
+        product.name.toLowerCase().includes(search) ||
+        product.categoryName.toLowerCase().includes(search) ||
+        (product.description || "").toLowerCase().includes(search)
+      );
+    });
+
     return (
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500">
-          <p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:max-w-sm">
+            <Search
+              size={16}
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              type="text"
+              value={productSearch}
+              onChange={(e) => setProductSearch(e.target.value)}
+              placeholder="Search products, category, or description..."
+              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-9 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15"
+            />
+            {productSearch && (
+              <button
+                type="button"
+                onClick={() => setProductSearch("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                aria-label="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          <p className="text-sm text-slate-500">
             Showing{" "}
             <span className="font-semibold tabular-nums text-slate-900">
-              {products.length}
+              {filteredProducts.length}
             </span>{" "}
-            {products.length === 1 ? "product" : "products"} in{" "}
+            {filteredProducts.length === products.length
+              ? filteredProducts.length === 1
+                ? "product"
+                : "products"
+              : `of ${products.length} products`}{" "}
+            in{" "}
             <span className="font-semibold text-slate-800">
               {selectedStore?.name}
             </span>
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-          {products.map((product) => {
-            const image = getProductImage(product);
-            const startingPrice =
-              product.sizes.length > 0
-                ? Math.min(...product.sizes.map((s) => Number(s.price)))
-                : Number(product.price);
+        {filteredProducts.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 py-14 text-center">
+            <Search className="mx-auto mb-3 h-7 w-7 text-slate-300" />
+            <h3 className="text-sm font-semibold text-slate-900">
+              No matching products
+            </h3>
+            <p className="mt-1 text-xs text-slate-500">
+              Try a different keyword or clear your search.
+            </p>
+            <button
+              type="button"
+              onClick={() => setProductSearch("")}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              Clear search
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {filteredProducts.map((product) => {
+              const image = getProductImage(product);
+              const startingPrice =
+                product.sizes.length > 0
+                  ? Math.min(...product.sizes.map((s) => Number(s.price)))
+                  : Number(product.price);
 
-            return (
-              <article
-                key={product.id}
-                className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white transition hover:border-slate-300 hover:shadow-md"
-              >
-                <div className="relative h-48 bg-slate-100">
-                  {image ? (
-                    <img
-                      src={image}
-                      alt={product.name}
-                      className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-slate-300">
-                      <Package size={40} />
-                    </div>
-                  )}
-
-                  <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
-                    {product.is_featured ? (
-                      <span className="rounded-full bg-orange-500 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs">
-                        Featured
-                      </span>
+              return (
+                <article
+                  key={product.id}
+                  className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white transition hover:border-slate-300 hover:shadow-md"
+                >
+                  {/* ...existing card content stays exactly the same... */}
+                                  <article
+                  key={product.id}
+                  className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white transition hover:border-slate-300 hover:shadow-md"
+                >
+                  <div className="relative h-48 bg-slate-100">
+                    {image ? (
+                      <img
+                        src={image}
+                        alt={product.name}
+                        className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                      />
                     ) : (
-                      <span />
+                      <div className="flex h-full w-full items-center justify-center text-slate-300">
+                        <Package size={40} />
+                      </div>
                     )}
 
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-xs ${
-                        product.status === "available"
-                          ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20"
-                          : product.status === "soldout"
-                            ? "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20"
-                            : "bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-500/20"
-                      }`}
-                    >
-                      {product.status === "soldout"
-                        ? "Sold out"
-                        : product.status === "available"
-                          ? "Available"
-                          : product.status}
-                    </span>
-                  </div>
-                </div>
+                    <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
+                      {product.is_featured ? (
+                        <span className="rounded-full bg-orange-500 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs">
+                          Featured
+                        </span>
+                      ) : (
+                        <span />
+                      )}
 
-                <div className="flex flex-1 flex-col p-5">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-orange-600">
-                    {product.categoryName}
-                  </span>
-
-                  <h3 className="mt-1 text-base font-bold text-slate-900">
-                    {product.name}
-                  </h3>
-
-                  <p className="mt-1.5 line-clamp-2 min-h-10 text-xs leading-relaxed text-slate-500">
-                    {product.description || "No description available."}
-                  </p>
-
-                  <p className="mt-4 text-lg font-bold tracking-tight tabular-nums text-slate-900">
-                    {product.sizes.length > 0
-                      ? `From ${formatPrice(startingPrice)}`
-                      : formatPrice(Number(product.price))}
-                  </p>
-
-                  {product.sizes.length > 0 && (
-                    <div className="mt-4 border-t border-slate-100 pt-3.5">
-                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                        Sizes
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {product.sizes.map((size) => (
-                          <span
-                            key={size.id}
-                            className={`rounded-lg px-2 py-1 text-[11px] font-medium tabular-nums ${
-                              size.is_available
-                                ? "bg-slate-100 text-slate-700"
-                                : "bg-rose-50 text-rose-400 line-through"
-                            }`}
-                          >
-                            {size.size_name} · {formatPrice(Number(size.price))}
-                          </span>
-                        ))}
-                      </div>
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-xs ${
+                          product.status === "available"
+                            ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20"
+                            : product.status === "soldout"
+                              ? "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20"
+                              : "bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-500/20"
+                        }`}
+                      >
+                        {product.status === "soldout"
+                          ? "Sold out"
+                          : product.status === "available"
+                            ? "Available"
+                            : product.status}
+                      </span>
                     </div>
-                  )}
-
-                  <div className="mt-auto grid grid-cols-2 gap-2 border-t border-slate-100 pt-4">
-                    <Link
-                      to={`/dashboard/products/${product.id}/edit?storeId=${encodeURIComponent(
-                        selectedStore!.id
-                      )}`}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/50 hover:text-orange-600"
-                    >
-                      <Pencil size={14} />
-                      Edit
-                    </Link>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDeleteError("");
-                        setProductToDelete(product);
-                      }}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 size={14} />
-                      Delete
-                    </button>
                   </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+
+                  <div className="flex flex-1 flex-col p-5">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-orange-600">
+                      {product.categoryName}
+                    </span>
+
+                    <h3 className="mt-1 text-base font-bold text-slate-900">
+                      {product.name}
+                    </h3>
+
+                    <p className="mt-1.5 line-clamp-2 min-h-10 text-xs leading-relaxed text-slate-500">
+                      {product.description || "No description available."}
+                    </p>
+
+                    <p className="mt-4 text-lg font-bold tracking-tight tabular-nums text-slate-900">
+                      {product.sizes.length > 0
+                        ? `From ${formatPrice(startingPrice)}`
+                        : formatPrice(Number(product.price))}
+                    </p>
+
+                    {product.sizes.length > 0 && (
+                      <div className="mt-4 border-t border-slate-100 pt-3.5">
+                        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          {industryExample.optionLabel}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {product.sizes.map((size) => (
+                            <span
+                              key={size.id}
+                              className={`rounded-lg px-2 py-1 text-[11px] font-medium tabular-nums ${
+                                size.is_available
+                                  ? "bg-slate-100 text-slate-700"
+                                  : "bg-rose-50 text-rose-400 line-through"
+                              }`}
+                            >
+                              {size.size_name} · {formatPrice(Number(size.price))}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="mt-auto grid grid-cols-2 gap-2 border-t border-slate-100 pt-4">
+                      <Link
+                        to={`/dashboard/products/${product.id}/edit?storeId=${encodeURIComponent(
+                          selectedStore!.id
+                        )}`}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/50 hover:text-orange-600"
+                      >
+                        <Pencil size={14} />
+                        Edit
+                      </Link>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError("");
+                          setProductToDelete(product);
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 size={14} />
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                </article>
+
+                </article>
+              );
+            })}
+          </div>
+        )}
       </div>
     );
   };
+
 
   const renderCategories = () => {
     if (loading || storeLoading) return renderLoading();
@@ -2177,6 +2433,11 @@ function DashboardSectionPage() {
                     {selectedStore.name}
                   </span>
                 )}
+                {selectedStore?.industry && (
+                  <span className="rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-medium capitalize text-orange-700">
+                    {selectedStore.industry.replaceAll("_", " ")}
+                  </span>
+                )}
               </div>
               <p className="mt-1 text-sm text-slate-500">
                 {section.description}
@@ -2196,8 +2457,18 @@ function DashboardSectionPage() {
             </Link>
           )}
 
-          {sectionKey === "products" && selectedStore && (
+                    {sectionKey === "products" && selectedStore && (
             <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleExportProducts}
+                disabled={products.length === 0}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Download size={17} />
+                Export Excel
+              </button>
+
               <button
                 type="button"
                 onClick={openImportModal}
@@ -2218,6 +2489,7 @@ function DashboardSectionPage() {
               </Link>
             </div>
           )}
+
 
           {sectionKey === "categories" && selectedStore && (
             <div className="flex flex-wrap items-center gap-2.5">
@@ -2543,8 +2815,9 @@ function DashboardSectionPage() {
                     Need a formatting guide?
                   </p>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Download the template with example rows. New categories are
-                    created automatically.
+                    Download an example for this store's industry. New categories
+                    are created automatically. The existing "sizes" column stores
+                    sizes, variants, packages, or other options.
                   </p>
                 </div>
                 <button
@@ -2609,7 +2882,7 @@ function DashboardSectionPage() {
                           <th className="px-3 py-2.5">Name</th>
                           <th className="px-3 py-2.5">Category</th>
                           <th className="px-3 py-2.5">Price</th>
-                          <th className="px-3 py-2.5">Sizes</th>
+                          <th className="px-3 py-2.5">{industryExample.optionLabel}</th>
                           <th className="px-3 py-2.5">Status</th>
                         </tr>
                       </thead>
@@ -2637,7 +2910,7 @@ function DashboardSectionPage() {
                             </td>
                             <td className="px-3 py-2 text-slate-500">
                               {row.sizes.length > 0
-                                ? `${row.sizes.length} size(s)`
+                                ? `${row.sizes.length} option(s)`
                                 : "—"}
                             </td>
                             <td className="px-3 py-2">
@@ -2733,8 +3006,8 @@ function DashboardSectionPage() {
                     Need a category template?
                   </p>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Columns: name, description, image_url, sort_order,
-                    is_active.
+                    Industry examples are included. Columns: name, description,
+                    image_url, sort_order, is_active.
                   </p>
                 </div>
                 <button

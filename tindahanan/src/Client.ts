@@ -9,6 +9,7 @@ export const stores: Record<string, Store> = {
     name: "Desarapen",
     tagline: "penpen deSARAPen",
     description: "",
+    industry: "food_beverage",
 
     logo: "https://desarapen.vercel.app/logo.png",
     color: "#d8b60b",

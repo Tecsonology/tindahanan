@@ -5,6 +5,7 @@ import { ArrowLeft, ImagePlus, Loader2, Plus, Trash2 } from "lucide-react";
 
 import { supabase } from "../../lib/supabase";
 import { useDashboardStore } from "../../components/dashboard/DashboardStoreContext";
+import type { StoreIndustry } from "../../types";
 
 // ============================================
 // TYPES
@@ -24,6 +25,149 @@ interface ProductSizeInput {
 
 type ProductStatus = "available" | "soldout" | "hidden";
 
+interface ProductFormConfig {
+  productPlaceholder: string;
+  descriptionPlaceholder: string;
+  variationTitle: string;
+  variationDescription: string;
+  variationNamePlaceholder: string;
+  inventoryDescription: string;
+}
+
+const PRODUCT_FORM_CONFIG: Record<
+  StoreIndustry,
+  ProductFormConfig
+> = {
+  food_beverage: {
+    productPlaceholder: "e.g. Strawberry Fruit Soda",
+    descriptionPlaceholder: "Describe the food or beverage...",
+    variationTitle: "Product Sizes / Variations",
+    variationDescription:
+      "Add sizes, flavors, or serving options with their own prices and stock.",
+    variationNamePlaceholder: "e.g. 12oz, 16oz, Hot, Iced",
+    inventoryDescription:
+      "Track the available quantity of your food or beverage products.",
+  },
+
+  fashion_apparel: {
+    productPlaceholder: "e.g. Oversized Cotton Shirt",
+    descriptionPlaceholder:
+      "Describe the clothing item, material, fit, and other details...",
+    variationTitle: "Sizes / Colors / Variations",
+    variationDescription:
+      "Add clothing sizes, colors, styles, or other variations.",
+    variationNamePlaceholder: "e.g. Small, Medium, Large, Black",
+    inventoryDescription:
+      "Track the available quantity of your clothing items.",
+  },
+
+  beauty_personal_care: {
+    productPlaceholder: "e.g. Hydrating Facial Serum",
+    descriptionPlaceholder:
+      "Describe the product, ingredients, benefits, and usage...",
+    variationTitle: "Shades / Sizes / Variations",
+    variationDescription:
+      "Add different shades, volumes, scents, or product variations.",
+    variationNamePlaceholder: "e.g. 30ml, 50ml, Light Shade",
+    inventoryDescription:
+      "Track the available quantity of your beauty products.",
+  },
+
+  health_wellness: {
+    productPlaceholder: "e.g. Wellness Starter Kit",
+    descriptionPlaceholder:
+      "Describe the product and its relevant details...",
+    variationTitle: "Options / Variations",
+    variationDescription:
+      "Add different sizes, packages, or available options.",
+    variationNamePlaceholder: "e.g. Small Pack, Large Pack",
+    inventoryDescription:
+      "Track the available quantity of your products.",
+  },
+
+  electronics_gadgets: {
+    productPlaceholder: "e.g. Wireless Bluetooth Earbuds",
+    descriptionPlaceholder:
+      "Describe the product, specifications, compatibility, and features...",
+    variationTitle: "Models / Specifications / Variations",
+    variationDescription:
+      "Add storage capacities, colors, models, or other specifications.",
+    variationNamePlaceholder: "e.g. 128GB, 256GB, Black",
+    inventoryDescription:
+      "Track the available quantity of your electronics and gadgets.",
+  },
+
+  home_living: {
+    productPlaceholder: "e.g. Minimalist Table Lamp",
+    descriptionPlaceholder:
+      "Describe the item, materials, dimensions, and features...",
+    variationTitle: "Sizes / Styles / Variations",
+    variationDescription:
+      "Add different sizes, colors, materials, or styles.",
+    variationNamePlaceholder: "e.g. Small, Medium, Walnut",
+    inventoryDescription:
+      "Track the available quantity of your home and living products.",
+  },
+
+  grocery_convenience: {
+    productPlaceholder: "e.g. Premium Jasmine Rice",
+    descriptionPlaceholder:
+      "Describe the item, weight, packaging, or other details...",
+    variationTitle: "Weights / Sizes / Variations",
+    variationDescription:
+      "Add different weights, package sizes, or available options.",
+    variationNamePlaceholder: "e.g. 500g, 1kg, 5kg",
+    inventoryDescription:
+      "Track the available quantity of your grocery products.",
+  },
+
+  retail_general: {
+    productPlaceholder: "e.g. Everyday Essentials Set",
+    descriptionPlaceholder: "Describe your product...",
+    variationTitle: "Product Options / Variations",
+    variationDescription:
+      "Add different sizes, colors, models, or other options.",
+    variationNamePlaceholder: "e.g. Small, Black, Premium",
+    inventoryDescription:
+      "Track the available quantity of your products.",
+  },
+
+  arts_crafts_gifts: {
+    productPlaceholder: "e.g. Personalized Gift Box",
+    descriptionPlaceholder:
+      "Describe the item, materials, customization, and details...",
+    variationTitle: "Styles / Customizations / Variations",
+    variationDescription:
+      "Add different designs, sizes, colors, or customization options.",
+    variationNamePlaceholder: "e.g. Small, Floral, Personalized",
+    inventoryDescription:
+      "Track the available quantity of your handmade products.",
+  },
+
+  services: {
+    productPlaceholder: "e.g. Premium Photography Package",
+    descriptionPlaceholder:
+      "Describe the service, inclusions, and terms...",
+    variationTitle: "Packages / Service Options",
+    variationDescription:
+      "Add different packages, service levels, or available options.",
+    variationNamePlaceholder: "e.g. Basic, Standard, Premium",
+    inventoryDescription:
+      "Use inventory tracking when your service has limited slots or capacity.",
+  },
+
+  other: {
+    productPlaceholder: "Enter your product name",
+    descriptionPlaceholder: "Describe your product or offering...",
+    variationTitle: "Options / Variations",
+    variationDescription:
+      "Add different sizes, types, packages, or other options.",
+    variationNamePlaceholder: "e.g. Option 1, Option 2",
+    inventoryDescription:
+      "Track the available quantity of your products.",
+  },
+};
+
 // ============================================
 // COMPONENT
 // ============================================
@@ -39,6 +183,11 @@ function NewProductPage() {
 
   const storeId =
     requestedStoreId || selectedStore?.id || "";
+
+  const industry: StoreIndustry =
+  selectedStore?.industry || "other";
+
+const formConfig = PRODUCT_FORM_CONFIG[industry];
 
   // ==========================================
   // FORM STATES
@@ -512,7 +661,7 @@ function NewProductPage() {
               maxLength={120}
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="e.g. Strawberry Fruit Soda"
+              placeholder={formConfig.productPlaceholder}
               className="w-full px-4 py-3 border border-gray-200 rounded-xl outline-none focus:border-orange-400 text-sm"
             />
           </div>
@@ -529,7 +678,7 @@ function NewProductPage() {
               onChange={(event) =>
                 setDescription(event.target.value)
               }
-              placeholder="Describe your product..."
+              placeholder={formConfig.descriptionPlaceholder}
               className="w-full px-4 py-3 border border-gray-200 rounded-xl outline-none focus:border-orange-400 text-sm resize-y"
             />
           </div>
@@ -681,11 +830,11 @@ function NewProductPage() {
           <div className="border border-gray-200 rounded-xl p-4 space-y-4">
             <div>
               <h3 className="font-semibold text-sm text-gray-800">
-                Product Sizes / Variations
+                {formConfig.variationTitle}
               </h3>
 
               <p className="text-xs text-gray-400 mt-1">
-                Optional. Add sizes with their own prices and stock quantities.
+                {formConfig.variationDescription}
               </p>
             </div>
 
@@ -695,7 +844,7 @@ function NewProductPage() {
                 onChange={(event) =>
                   setSizeName(event.target.value)
                 }
-                placeholder="Size (e.g. 12oz)"
+                placeholder={formConfig.variationNamePlaceholder}
                 className="w-full px-3 py-3 border border-gray-200 rounded-lg outline-none focus:border-orange-400 text-sm"
               />
 
@@ -796,7 +945,7 @@ function NewProductPage() {
               </span>
 
               <span className="block text-xs text-gray-400 mt-1">
-                Keep track of available product stock.
+                {formConfig.inventoryDescription}
               </span>
             </span>
           </label>
