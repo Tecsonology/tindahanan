@@ -1,5 +1,5 @@
 import { useLocation, Link } from "react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 
 import {
@@ -33,6 +33,15 @@ import {
   Download,
   CheckCircle2,
   Search,
+  TrendingUp,
+  TrendingDown,
+  Wallet,
+  ShoppingBag,
+  Percent,
+  Calendar,
+  Truck,
+  Sparkles,
+  ArrowUpRight,
 } from "lucide-react";
 
 import type { ElementType } from "react";
@@ -41,7 +50,6 @@ import type { StoreIndustry } from "../../types";
 import { supabase } from "../../lib/supabase";
 import { useDashboardStore } from "../../components/dashboard/DashboardStoreContext";
 import MyStoreSection from "../store/MyStoreSection";
-import AnalyticsSection from "../analytics/AnalyticsSection";
 
 // ============================================
 // TYPES
@@ -170,6 +178,8 @@ interface ParsedCategoryRow {
   error?: string;
 }
 
+type AnalyticsTimeRange = "7d" | "30d" | "90d" | "all";
+
 // ============================================
 // DASHBOARD SECTIONS
 // ============================================
@@ -294,6 +304,13 @@ const formatPrice = (price: number) =>
     style: "currency",
     currency: "PHP",
     maximumFractionDigits: 2,
+  }).format(price);
+
+const formatCompactPrice = (price: number) =>
+  new Intl.NumberFormat("en-PH", {
+    style: "currency",
+    currency: "PHP",
+    maximumFractionDigits: 0,
   }).format(price);
 
 const getProductImage = (product: Product) =>
@@ -621,6 +638,12 @@ const extractSheetRowsByHeader = (
   return { headerRowIndex, rows };
 };
 
+const RANGE_DAYS: Record<Exclude<AnalyticsTimeRange, "all">, number> = {
+  "7d": 7,
+  "30d": 30,
+  "90d": 90,
+};
+
 // ============================================
 // COMPONENT
 // ============================================
@@ -701,13 +724,15 @@ function DashboardSectionPage() {
   const [catImportSubmitError, setCatImportSubmitError] = useState("");
   const [importingCategories, setImportingCategories] = useState(false);
 
-  // Orders
+  // Orders & Analytics
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [orderItems, setOrderItems] = useState<OrderItemRecord[]>([]);
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null);
   const [orderSearch, setOrderSearch] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] = useState("all");
   const [updatingOrder, setUpdatingOrder] = useState<string | null>(null);
+  const [analyticsRange, setAnalyticsRange] = useState<AnalyticsTimeRange>("30d");
+  const [hoveredBucketIdx, setHoveredBucketIdx] = useState<number | null>(null);
 
   // Realtime notification
   const [newOrderNotification, setNewOrderNotification] = useState<
@@ -751,7 +776,7 @@ function DashboardSectionPage() {
         return;
       }
 
-      if (!["products", "categories", "orders"].includes(sectionKey)) {
+      if (!["products", "categories", "orders", "analytics"].includes(sectionKey)) {
         setLoading(false);
         setError("");
         return;
@@ -828,7 +853,7 @@ function DashboardSectionPage() {
           setCategories((data || []) as Category[]);
         }
 
-        if (sectionKey === "orders") {
+        if (sectionKey === "orders" || sectionKey === "analytics") {
           const { data: orderData, error: orderError } = await supabase
             .from("orders")
             .select("*")
@@ -1716,6 +1741,192 @@ function DashboardSectionPage() {
     }
   };
 
+  // ==========================================
+  // ANALYTICS TELEMETRY
+  // ==========================================
+
+  const analyticsMetrics = useMemo(() => {
+    const now = Date.now();
+    const cutoffMs =
+      analyticsRange === "all"
+        ? 0
+        : now - RANGE_DAYS[analyticsRange] * 24 * 60 * 60 * 1000;
+    const prevCutoffMs =
+      analyticsRange === "all"
+        ? 0
+        : cutoffMs - RANGE_DAYS[analyticsRange] * 24 * 60 * 60 * 1000;
+
+    const currentOrders = orders.filter((o) =>
+      analyticsRange === "all"
+        ? true
+        : new Date(o.created_at).getTime() >= cutoffMs
+    );
+    const previousOrders =
+      analyticsRange === "all"
+        ? []
+        : orders.filter((o) => {
+            const t = new Date(o.created_at).getTime();
+            return t >= prevCutoffMs && t < cutoffMs;
+          });
+
+    const validCurrent = currentOrders.filter((o) => o.status !== "cancelled");
+    const validPrevious = previousOrders.filter(
+      (o) => o.status !== "cancelled"
+    );
+
+    const paidCurrent = currentOrders.filter((o) => o.payment_status === "paid");
+    const paidPrevious = previousOrders.filter(
+      (o) => o.payment_status === "paid"
+    );
+
+    const grossRevenue = paidCurrent.reduce((sum, o) => sum + o.total, 0);
+    const prevRevenue = paidPrevious.reduce((sum, o) => sum + o.total, 0);
+
+    const orderCount = validCurrent.length;
+    const prevOrderCount = validPrevious.length;
+
+    const aov = orderCount > 0 ? grossRevenue / orderCount : 0;
+    const prevAov = prevOrderCount > 0 ? prevRevenue / prevOrderCount : 0;
+
+    const completedCount = currentOrders.filter(
+      (o) => o.status === "completed"
+    ).length;
+    const fulfillmentRate =
+      currentOrders.length > 0
+        ? (completedCount / currentOrders.length) * 100
+        : 0;
+
+    const customerKeys = new Set(
+      currentOrders.map(
+        (o) => o.customer_email?.toLowerCase() || o.customer_name.toLowerCase()
+      )
+    );
+    const prevCustomerKeys = new Set(
+      previousOrders.map(
+        (o) => o.customer_email?.toLowerCase() || o.customer_name.toLowerCase()
+      )
+    );
+
+    const delta = (curr: number, prev: number) => {
+      if (analyticsRange === "all") return null;
+      if (prev === 0) return curr > 0 ? 100 : 0;
+      return ((curr - prev) / prev) * 100;
+    };
+
+    const bucketCount =
+      analyticsRange === "7d"
+        ? 7
+        : analyticsRange === "30d"
+          ? 14
+          : analyticsRange === "90d"
+            ? 15
+            : 12;
+    const sortedAsc = [...currentOrders].sort(
+      (a, b) =>
+        new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+    );
+    const minTime =
+      analyticsRange === "all" && sortedAsc.length > 0
+        ? new Date(sortedAsc[0].created_at).getTime()
+        : cutoffMs;
+    const span = Math.max(now - minTime, 24 * 60 * 60 * 1000);
+    const step = span / bucketCount;
+
+    const series = Array.from({ length: bucketCount }, (_, i) => {
+      const start = minTime + i * step;
+      const end = i === bucketCount - 1 ? now + 1000 : start + step;
+      const bucketOrders = currentOrders.filter((o) => {
+        const t = new Date(o.created_at).getTime();
+        return t >= start && t < end;
+      });
+      const revenue = bucketOrders
+        .filter((o) => o.payment_status === "paid")
+        .reduce((s, o) => s + o.total, 0);
+      const count = bucketOrders.filter((o) => o.status !== "cancelled").length;
+
+      const label = new Intl.DateTimeFormat("en-PH", {
+        month: "short",
+        day: "numeric",
+      }).format(new Date(end - 1));
+
+      return { label, revenue, orders: count };
+    });
+
+    const paymentMap = new Map<string, { amount: number; count: number }>();
+    paidCurrent.forEach((o) => {
+      const key = (o.payment_method || "other").toLowerCase();
+      const prev = paymentMap.get(key) || { amount: 0, count: 0 };
+      paymentMap.set(key, {
+        amount: prev.amount + o.total,
+        count: prev.count + 1,
+      });
+    });
+
+    const deliveryCount = validCurrent.filter(
+      (o) => (o.delivery_method || "").toLowerCase() === "delivery"
+    ).length;
+    const pickupCount = validCurrent.length - deliveryCount;
+
+    const currentOrderIds = new Set(validCurrent.map((o) => o.id));
+    const productMap = new Map<
+      string,
+      { name: string; qty: number; revenue: number }
+    >();
+    orderItems.forEach((item) => {
+      if (!currentOrderIds.has(item.order_id)) return;
+      const key = `${item.product_name}__${item.size_name || ""}`;
+      const prev = productMap.get(key) || {
+        name: item.size_name
+          ? `${item.product_name} (${item.size_name})`
+          : item.product_name,
+        qty: 0,
+        revenue: 0,
+      };
+      productMap.set(key, {
+        ...prev,
+        qty: prev.qty + item.quantity,
+        revenue: prev.revenue + item.subtotal,
+      });
+    });
+
+    const topProducts = Array.from(productMap.values())
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 5);
+
+    const statusBreakdown = [
+      "pending",
+      "confirmed",
+      "preparing",
+      "ready",
+      "delivering",
+      "completed",
+      "cancelled",
+    ].map((status) => ({
+      status,
+      count: currentOrders.filter((o) => o.status === status).length,
+    }));
+
+    return {
+      grossRevenue,
+      revenueDelta: delta(grossRevenue, prevRevenue),
+      orderCount,
+      orderDelta: delta(orderCount, prevOrderCount),
+      aov,
+      aovDelta: delta(aov, prevAov),
+      fulfillmentRate,
+      customerCount: customerKeys.size,
+      customerDelta: delta(customerKeys.size, prevCustomerKeys.size),
+      series,
+      paymentBreakdown: Array.from(paymentMap.entries()).sort(
+        (a, b) => b[1].amount - a[1].amount
+      ),
+      deliveryCount,
+      pickupCount,
+      topProducts,
+      statusBreakdown,
+    };
+  }, [orders, orderItems, analyticsRange]);
+
   if (!section) {
     return (
       <div className="rounded-3xl border border-slate-200/80 bg-white p-8 text-center font-sans sm:p-10">
@@ -1757,6 +1968,503 @@ function DashboardSectionPage() {
     </div>
   );
 
+  const renderDeltaBadge = (val: number | null) => {
+    if (val === null) return null;
+    const positive = val >= 0;
+    const BadgeIcon = positive ? TrendingUp : TrendingDown;
+    return (
+      <span
+        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+          positive
+            ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20"
+            : "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20"
+        }`}
+      >
+        <BadgeIcon size={12} />
+        {positive ? "+" : ""}
+        {val.toFixed(1)}%
+      </span>
+    );
+  };
+
+  const renderAnalytics = () => {
+    if (loading || storeLoading) return renderLoading();
+    if (error) return renderError();
+
+    const chartW = 720;
+    const chartH = 240;
+    const padX = 28;
+    const padY = 24;
+    const maxRev = Math.max(
+      ...analyticsMetrics.series.map((d) => d.revenue),
+      1
+    );
+
+    const points = analyticsMetrics.series.map((d, idx) => {
+      const x =
+        padX +
+        (idx / Math.max(analyticsMetrics.series.length - 1, 1)) *
+          (chartW - padX * 2);
+      const y =
+        chartH - padY - (d.revenue / maxRev) * (chartH - padY * 2);
+      return { x, y, ...d };
+    });
+
+    const linePath = points
+      .map(
+        (p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`
+      )
+      .join(" ");
+
+    const areaPath =
+      points.length > 0
+        ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(
+            chartH - padY
+          ).toFixed(1)} L ${points[0].x.toFixed(1)} ${(chartH - padY).toFixed(1)} Z`
+        : "";
+
+    const activePoint =
+      hoveredBucketIdx !== null
+        ? points[hoveredBucketIdx]
+        : points[points.length - 1];
+
+    const maxProductRev = Math.max(
+      ...analyticsMetrics.topProducts.map((p) => p.revenue),
+      1
+    );
+
+    return (
+      <div className="space-y-5 sm:space-y-6">
+        {/* Range & Sync Bar */}
+        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:rounded-3xl sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-amber-400">
+              <Sparkles size={17} />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-slate-900">
+                Performance Intelligence
+              </p>
+              <p className="text-xs text-slate-500">
+                Paid revenue, order velocity, and catalog mix for{" "}
+                <span className="font-semibold text-slate-700">
+                  {selectedStore?.name}
+                </span>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+              {(
+                [
+                  { key: "7d", label: "7D" },
+                  { key: "30d", label: "30D" },
+                  { key: "90d", label: "90D" },
+                  { key: "all", label: "All" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setAnalyticsRange(tab.key)}
+                  className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    analyticsRange === tab.key
+                      ? "bg-slate-900 text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {tab.key === "30d" && <Calendar size={12} />}
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setRefreshKey((k) => k + 1)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              <RefreshCw size={13} />
+              Sync
+            </button>
+          </div>
+        </div>
+
+        {/* KPI Bento */}
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-br from-slate-950 via-slate-900 to-orange-950 p-5 text-white shadow-xs sm:rounded-3xl">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-300">
+                Paid Revenue
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-500/20 text-orange-400">
+                <Wallet size={16} />
+              </span>
+            </div>
+            <p className="font-display mt-3 text-2xl font-bold tabular-nums tracking-tight sm:text-3xl">
+              {formatCompactPrice(analyticsMetrics.grossRevenue)}
+            </p>
+            <div className="mt-3 flex items-center justify-between">
+              {renderDeltaBadge(analyticsMetrics.revenueDelta)}
+              <span className="text-[11px] text-slate-400">vs prior period</span>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:rounded-3xl">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-500">
+                Active Orders
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
+                <ShoppingBag size={16} />
+              </span>
+            </div>
+            <p className="font-display mt-3 text-2xl font-bold tabular-nums text-slate-900 sm:text-3xl">
+              {analyticsMetrics.orderCount}
+            </p>
+            <div className="mt-3 flex items-center justify-between">
+              {renderDeltaBadge(analyticsMetrics.orderDelta)}
+              <span className="text-[11px] text-slate-400">excl. cancelled</span>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:rounded-3xl">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-500">
+                Avg. Order Value
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                <ArrowUpRight size={16} />
+              </span>
+            </div>
+            <p className="font-display mt-3 text-2xl font-bold tabular-nums text-slate-900 sm:text-3xl">
+              {formatPrice(analyticsMetrics.aov)}
+            </p>
+            <div className="mt-3 flex items-center justify-between">
+              {renderDeltaBadge(analyticsMetrics.aovDelta)}
+              <span className="text-[11px] text-slate-400">per order</span>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:rounded-3xl">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-500">
+                Customers & Completion
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+                <Users size={16} />
+              </span>
+            </div>
+            <div className="mt-3 flex items-baseline gap-2.5">
+              <p className="font-display text-2xl font-bold tabular-nums text-slate-900 sm:text-3xl">
+                {analyticsMetrics.customerCount}
+              </p>
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
+                <Percent size={11} />
+                {analyticsMetrics.fulfillmentRate.toFixed(0)}% done
+              </span>
+            </div>
+            <div className="mt-3 flex items-center justify-between">
+              {renderDeltaBadge(analyticsMetrics.customerDelta)}
+              <span className="text-[11px] text-slate-400">unique buyers</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Trajectory + Mix */}
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:rounded-3xl sm:p-6 xl:col-span-8">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-base font-bold text-slate-900">
+                  Revenue Trajectory
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Hover across checkpoints to inspect period revenue & volume
+                </p>
+              </div>
+
+              {activePoint && (
+                <div className="rounded-2xl border border-orange-200/80 bg-orange-50/70 px-3.5 py-2 text-right">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-orange-700">
+                    {activePoint.label}
+                  </p>
+                  <p className="font-display text-sm font-bold tabular-nums text-slate-900">
+                    {formatPrice(activePoint.revenue)}{" "}
+                    <span className="font-sans text-xs font-medium text-slate-500">
+                      · {activePoint.orders} orders
+                    </span>
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 w-full overflow-x-auto">
+              <svg
+                viewBox={`0 0 ${chartW} ${chartH}`}
+                className="h-56 w-full min-w-[480px] overflow-visible"
+                onMouseLeave={() => setHoveredBucketIdx(null)}
+              >
+                <defs>
+                  <linearGradient
+                    id="mineyuRevArea"
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <stop offset="0%" stopColor="#f97316" stopOpacity="0.32" />
+                    <stop offset="100%" stopColor="#f97316" stopOpacity="0.0" />
+                  </linearGradient>
+                </defs>
+
+                {[0.25, 0.5, 0.75, 1].map((ratio) => {
+                  const y = chartH - padY - ratio * (chartH - padY * 2);
+                  return (
+                    <line
+                      key={ratio}
+                      x1={padX}
+                      x2={chartW - padX}
+                      y1={y}
+                      y2={y}
+                      stroke="#e2e8f0"
+                      strokeDasharray="4 4"
+                      strokeWidth="1"
+                    />
+                  );
+                })}
+
+                {areaPath && <path d={areaPath} fill="url(#mineyuRevArea)" />}
+                {linePath && (
+                  <path
+                    d={linePath}
+                    fill="none"
+                    stroke="#ea580c"
+                    strokeWidth="2.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                )}
+
+                {points.map((p, idx) => {
+                  const isHovered = hoveredBucketIdx === idx;
+                  return (
+                    <g
+                      key={p.label + idx}
+                      className="cursor-pointer"
+                      onMouseEnter={() => setHoveredBucketIdx(idx)}
+                    >
+                      <rect
+                        x={p.x - (chartW - padX * 2) / points.length / 2}
+                        y={0}
+                        width={Math.max((chartW - padX * 2) / points.length, 16)}
+                        height={chartH}
+                        fill="transparent"
+                      />
+                      {isHovered && (
+                        <line
+                          x1={p.x}
+                          x2={p.x}
+                          y1={padY}
+                          y2={chartH - padY}
+                          stroke="#f97316"
+                          strokeDasharray="3 3"
+                          strokeWidth="1.25"
+                        />
+                      )}
+                      <circle
+                        cx={p.x}
+                        cy={p.y}
+                        r={isHovered ? 6 : 3.5}
+                        fill={isHovered ? "#ea580c" : "#ffffff"}
+                        stroke="#ea580c"
+                        strokeWidth="2.25"
+                      />
+                      <text
+                        x={p.x}
+                        y={chartH - 4}
+                        textAnchor="middle"
+                        className="fill-slate-400 text-[10px] font-medium"
+                      >
+                        {p.label}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-5 xl:col-span-4">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:rounded-3xl">
+              <h3 className="font-display text-sm font-bold text-slate-900">
+                Fulfillment Mix
+              </h3>
+              <div className="mt-4 space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
+                    <Truck size={14} className="text-orange-500" />
+                    Delivery
+                  </span>
+                  <span className="font-bold tabular-nums text-slate-900">
+                    {analyticsMetrics.deliveryCount}
+                  </span>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-orange-500 transition-all"
+                    style={{
+                      width: `${
+                        analyticsMetrics.orderCount > 0
+                          ? (analyticsMetrics.deliveryCount /
+                              analyticsMetrics.orderCount) *
+                            100
+                          : 0
+                      }%`,
+                    }}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between pt-1 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
+                    <Store size={14} className="text-slate-700" />
+                    Pickup
+                  </span>
+                  <span className="font-bold tabular-nums text-slate-900">
+                    {analyticsMetrics.pickupCount}
+                  </span>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-slate-800 transition-all"
+                    style={{
+                      width: `${
+                        analyticsMetrics.orderCount > 0
+                          ? (analyticsMetrics.pickupCount /
+                              analyticsMetrics.orderCount) *
+                            100
+                          : 0
+                      }%`,
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex-1 rounded-2xl border border-slate-200/80 bg-white p-5 sm:rounded-3xl">
+              <div className="flex items-center gap-2">
+                <CreditCard size={15} className="text-sky-600" />
+                <h3 className="font-display text-sm font-bold text-slate-900">
+                  Payment Channels
+                </h3>
+              </div>
+
+              {analyticsMetrics.paymentBreakdown.length === 0 ? (
+                <p className="mt-4 text-xs text-slate-400">
+                  No paid transactions in this range.
+                </p>
+              ) : (
+                <div className="mt-4 space-y-3">
+                  {analyticsMetrics.paymentBreakdown.map(([method, data]) => (
+                    <div
+                      key={method}
+                      className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5"
+                    >
+                      <div>
+                        <p className="text-xs font-bold uppercase text-slate-800">
+                          {method.replaceAll("_", " ")}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {data.count} paid orders
+                        </p>
+                      </div>
+                      <p className="font-display text-sm font-bold tabular-nums text-slate-900">
+                        {formatCompactPrice(data.amount)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Row */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:rounded-3xl sm:p-6 lg:col-span-7">
+            <h3 className="font-display text-base font-bold text-slate-900">
+              Top Revenue Products
+            </h3>
+            <p className="text-xs text-slate-500">
+              Ranked by gross line-item revenue in active orders
+            </p>
+
+            {analyticsMetrics.topProducts.length === 0 ? (
+              <p className="mt-6 text-sm text-slate-400">
+                No line-item sales recorded yet.
+              </p>
+            ) : (
+              <div className="mt-5 space-y-3.5">
+                {analyticsMetrics.topProducts.map((prod, i) => (
+                  <div key={prod.name} className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-3 text-xs">
+                      <span className="truncate font-semibold text-slate-800">
+                        <span className="mr-2 font-mono text-slate-400">
+                          0{i + 1}
+                        </span>
+                        {prod.name}
+                      </span>
+                      <span className="shrink-0 font-bold tabular-nums text-slate-900">
+                        {formatCompactPrice(prod.revenue)}{" "}
+                        <span className="font-normal text-slate-400">
+                          ({prod.qty} sold)
+                        </span>
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-orange-500 to-amber-400"
+                        style={{
+                          width: `${(prod.revenue / maxProductRev) * 100}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:rounded-3xl sm:p-6 lg:col-span-5">
+            <h3 className="font-display text-base font-bold text-slate-900">
+              Order Pipeline
+            </h3>
+            <p className="text-xs text-slate-500">
+              Current distribution across fulfillment stages
+            </p>
+
+            <div className="mt-5 grid grid-cols-2 gap-2.5">
+              {analyticsMetrics.statusBreakdown.map((row) => (
+                <div
+                  key={row.status}
+                  className="flex items-center justify-between rounded-xl border border-slate-200/70 bg-slate-50/70 px-3.5 py-2.5"
+                >
+                  <span className="text-xs font-semibold capitalize text-slate-600">
+                    {row.status}
+                  </span>
+                  <span className="font-display text-sm font-bold tabular-nums text-slate-900">
+                    {row.count}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const renderStoreCollection = () => {
     if (storeLoading) return renderLoading();
 
@@ -1786,7 +2494,7 @@ function DashboardSectionPage() {
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
           {storeCollection.map((store) => {
             const isSelected = selectedStore?.id === store.id;
-            const logoSrc = store.logo || store.logo;
+            const logoSrc = store.logo || store.logo || null;
 
             return (
               <article
@@ -2373,12 +3081,18 @@ function DashboardSectionPage() {
                           </p>
                           <div className="mt-2 space-y-1 text-xs text-slate-600">
                             <p className="flex items-center gap-1.5">
-                              <Phone size={13} className="shrink-0 text-slate-400" />
+                              <Phone
+                                size={13}
+                                className="shrink-0 text-slate-400"
+                              />
                               {order.customer_phone || "No phone provided"}
                             </p>
                             {order.customer_email && (
                               <p className="flex items-center gap-1.5 break-all">
-                                <Mail size={13} className="shrink-0 text-slate-400" />
+                                <Mail
+                                  size={13}
+                                  className="shrink-0 text-slate-400"
+                                />
                                 {order.customer_email}
                               </p>
                             )}
@@ -2563,7 +3277,7 @@ function DashboardSectionPage() {
 
   return (
     <div className="space-y-4 pb-24 font-sans sm:space-y-6 md:pb-6">
-      {/* Header */}
+      {/* Uniform Section Header */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:rounded-3xl sm:p-6">
         <Link
           to={sectionKey === "store-settings" ? "/dashboard/store" : "/dashboard"}
@@ -2577,8 +3291,8 @@ function DashboardSectionPage() {
 
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-4">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-50 text-orange-600 ring-1 ring-inset ring-orange-500/15 sm:h-13 sm:w-13">
-              <Icon size={22} />
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-50 text-orange-600 ring-1 ring-inset ring-orange-500/15 sm:h-12 sm:w-12">
+              <Icon size={21} />
             </div>
 
             <div className="min-w-0">
@@ -2743,7 +3457,7 @@ function DashboardSectionPage() {
             </div>
           )}
 
-          {sectionKey === "analytics" && <AnalyticsSection />}
+          {sectionKey === "analytics" && renderAnalytics()}
 
           {sectionKey === "payments" && selectedStore && (
             <div className="space-y-4">
@@ -3482,4 +4196,3 @@ function DashboardSectionPage() {
 }
 
 export default DashboardSectionPage;
-

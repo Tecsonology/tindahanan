@@ -36,7 +36,13 @@ import AccountSettingsPage from "./pages/AccountSettingsPage";
 import SettingsPage from "./pages/SettingsPage";
 import StoreSettingsPage from "./pages/StoreSettingsPage";
 import MessengerSettingsPage from "./pages/MessengerSettingsPage";
+
+
+import PrivacyPolicyPage from "./pages/PrivacyPolicyPage";
+import TermsAndConditionsPage from "./pages/TermsAndConditionsPage";
 // SUPER ADMIN
+
+
 
 
 function App() {
@@ -48,6 +54,8 @@ function App() {
         <Route path="/t/:slug" element={<StorePage />} />
         <Route path="/track/:token" element={<OrderTracking />} />
         <Route path="/my-orders" element={<MyOrders />} />
+        <Route path="/privacy-policy" element={<PrivacyPolicyPage />}/>
+        <Route path="/terms-and-conditions" element={<TermsAndConditionsPage />}/>
 
 
         {/* AUTH ROUTES */}
