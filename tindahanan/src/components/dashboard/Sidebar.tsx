@@ -1,4 +1,3 @@
-
 import { NavLink, useNavigate } from "react-router";
 import {
   LayoutDashboard,
@@ -19,6 +18,7 @@ import {
   LockKeyhole,
   UserRound,
   Settings,
+  Menu,
 } from "lucide-react";
 
 import { useDashboardStore } from "./DashboardStoreContext";
@@ -27,6 +27,7 @@ import type { StorePlan } from "../../types";
 interface DashboardSidebarProps {
   open: boolean;
   onClose: () => void;
+  onOpen?: () => void; // Optional callback to trigger the full drawer from the bottom bar
 }
 
 const navigation = [
@@ -91,6 +92,14 @@ const navigation = [
   },
 ];
 
+// Primary quick-access items for the mobile bottom bar
+const mobileBottomNav = [
+  { name: "Overview", path: "/dashboard", icon: LayoutDashboard, end: true },
+  { name: "Store", path: "/dashboard/store", icon: Store },
+  { name: "Products", path: "/dashboard/products", icon: Package },
+  { name: "Orders", path: "/dashboard/orders", icon: ShoppingCart },
+];
+
 const planDetails: Record<
   StorePlan,
   {
@@ -119,6 +128,7 @@ const planDetails: Record<
 function DashboardSidebar({
   open,
   onClose,
+  onOpen,
 }: DashboardSidebarProps) {
   const navigate = useNavigate();
 
@@ -147,17 +157,16 @@ function DashboardSidebar({
 
   return (
     <>
-      {/* MOBILE OVERLAY */}
+      {/* MOBILE OVERLAY (for full drawer) */}
       <div
         className={`fixed inset-0 z-40 bg-zinc-950/50 backdrop-blur-[2px] transition-opacity duration-300 md:hidden ${
-          open
-            ? "opacity-100"
-            : "pointer-events-none opacity-0"
+          open ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
         onClick={onClose}
         aria-hidden="true"
       />
 
+      {/* DESKTOP SIDEBAR + MOBILE SLIDE-OVER DRAWER */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 flex w-[272px] flex-col border-r border-zinc-200/80 bg-white/95 shadow-2xl shadow-zinc-900/10 backdrop-blur-xl transition-transform duration-300 ease-out md:translate-x-0 md:shadow-none ${
           open ? "translate-x-0" : "-translate-x-full"
@@ -376,11 +385,7 @@ function DashboardSidebar({
 
           <button
             type="button"
-            disabled={
-              loading ||
-              subscriptionLoading ||
-              !canCreateStore
-            }
+            disabled={loading || subscriptionLoading || !canCreateStore}
             onClick={handleCreateStore}
             title={
               !canCreateStore
@@ -420,6 +425,57 @@ function DashboardSidebar({
           )}
         </div>
       </aside>
+
+      {/* MOBILE BOTTOM NAVIGATION BAR */}
+      <nav
+        aria-label="Mobile bottom navigation"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200/80 bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+      >
+        <div className="mx-auto flex h-16 max-w-lg items-center justify-around">
+          {mobileBottomNav.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.path}
+                to={item.path}
+                end={item.end}
+                className={({ isActive }) =>
+                  `relative flex flex-1 flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-semibold transition-colors ${
+                    isActive
+                      ? "text-orange-600"
+                      : "text-zinc-500 hover:text-zinc-900"
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    {isActive && (
+                      <span
+                        className="absolute top-0 h-0.5 w-8 rounded-full bg-orange-500"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <Icon size={20} strokeWidth={isActive ? 2.2 : 1.8} />
+                    <span>{item.name}</span>
+                  </>
+                )}
+              </NavLink>
+            );
+          })}
+
+          {onOpen && (
+            <button
+              type="button"
+              onClick={onOpen}
+              className="flex flex-1 flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-semibold text-zinc-500 transition-colors hover:text-zinc-900"
+              aria-label="Open full menu"
+            >
+              <Menu size={20} strokeWidth={1.8} />
+              <span>More</span>
+            </button>
+          )}
+        </div>
+      </nav>
     </>
   );
 }

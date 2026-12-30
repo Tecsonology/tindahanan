@@ -12,6 +12,8 @@ import {
   Unplug,
 } from "lucide-react";
 
+import MessengerInbox from "../components/dashboard/MessengerInbox";
+
 import { supabase } from "../lib/supabase";
 import { useDashboardStore } from "../components/dashboard/DashboardStoreContext";
 
@@ -641,6 +643,11 @@ export default function MessengerSettingsPage() {
           )}
         </div>
       </div>
+
+            {/* Messenger Inbox */}
+      {connectedPage && (
+        <MessengerInbox />
+      )}
 
       {/* Loading Pages */}
       {loading && (
