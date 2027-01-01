@@ -11,7 +11,8 @@ import type {
   DeliveryMethod,
   StoreStatus,
   StoreIndustry,
-  StorePlan
+  StorePlan,
+  StorefrontTemplate
 } from "../types";
 
 // ============================================
@@ -23,6 +24,7 @@ type DatabaseStore = {
   slug: string;
   name: string;
   industry: StoreIndustry | null;
+  storefront_template: StorefrontTemplate | null;
   tagline: string | null;
   description: string | null;
   logo: string | null;
@@ -140,6 +142,7 @@ export const getStoreBySlug = async (
       slug,
       name,
       industry,
+      storefront_template,
       tagline,
       description,
       logo,
@@ -363,6 +366,7 @@ export const getStoreBySlug = async (
     name: store.name,
 
     industry: store.industry ?? "other",
+    storefrontTemplate: store.storefront_template ?? "bistro",
 
     tagline: store.tagline ?? undefined,
     description: store.description ?? undefined,

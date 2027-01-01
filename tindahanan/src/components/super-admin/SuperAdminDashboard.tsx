@@ -85,6 +85,20 @@ interface AccountSubscriptionRecord {
   expires_at: string | null;
 }
 
+interface SubscriptionChangeRequestRecord {
+  id: string;
+  owner_id: string;
+  current_plan: StorePlan;
+  requested_plan: StorePlan;
+  billing_cycle: "monthly" | "yearly";
+  request_message: string | null;
+  status: "pending" | "approved" | "rejected" | "cancelled";
+  admin_response: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
 interface ReportRecord {
   id: string;
   target_type: "store" | "product";
@@ -159,6 +173,8 @@ const StatusBadge = ({ status }: { status: string }) => {
     dismissed: "bg-gray-100 text-gray-600 border-gray-200",
 
     cancelled: "bg-orange-50 text-orange-700 border-orange-200",
+    approved: "bg-green-50 text-green-700 border-green-200",
+    rejected: "bg-red-50 text-red-700 border-red-200",
     expired: "bg-red-50 text-red-700 border-red-200",
     missing: "bg-gray-100 text-gray-500 border-gray-200",
   };
@@ -191,6 +207,16 @@ function SuperAdminDashboard() {
   const [accountSubscriptions, setAccountSubscriptions] = useState<
     AccountSubscriptionRecord[]
   >([]);
+
+  const [subscriptionRequests, setSubscriptionRequests] = useState<
+    SubscriptionChangeRequestRecord[]
+  >([]);
+  const [updatingRequestId, setUpdatingRequestId] = useState<string | null>(
+    null
+  );
+  const [requestResponses, setRequestResponses] = useState<
+    Record<string, string>
+  >({});
 
   const [search, setSearch] = useState("");
   const [reportFilter, setReportFilter] = useState<"all" | ReportStatus>("all");
@@ -255,6 +281,7 @@ function SuperAdminDashboard() {
         profilesResult,
         storesResult,
         subscriptionsResult,
+        subscriptionRequestsResult,
         reportsResult,
         productsResult,
       ] = await Promise.all([
@@ -277,6 +304,13 @@ function SuperAdminDashboard() {
           ),
 
         supabase
+          .from("subscription_change_requests")
+          .select(
+            "id, owner_id, current_plan, requested_plan, billing_cycle, request_message, status, admin_response, reviewed_by, reviewed_at, created_at"
+          )
+          .order("created_at", { ascending: false }),
+
+        supabase
           .from("reports")
           .select(
             "id, target_type, store_id, product_id, reporter_id, reporter_email, reason, description, evidence_url, status, admin_notes, reviewed_by, reviewed_at, created_at, updated_at"
@@ -289,6 +323,8 @@ function SuperAdminDashboard() {
       if (profilesResult.error) throw profilesResult.error;
       if (storesResult.error) throw storesResult.error;
       if (subscriptionsResult.error) throw subscriptionsResult.error;
+      if (subscriptionRequestsResult.error)
+        throw subscriptionRequestsResult.error;
       if (reportsResult.error) throw reportsResult.error;
       if (productsResult.error) throw productsResult.error;
 
@@ -297,6 +333,18 @@ function SuperAdminDashboard() {
       setAccountSubscriptions(
         (subscriptionsResult.data || []) as AccountSubscriptionRecord[]
       );
+      const loadedRequests = (subscriptionRequestsResult.data ||
+        []) as SubscriptionChangeRequestRecord[];
+      setSubscriptionRequests(loadedRequests);
+      setRequestResponses((previous) => {
+        const next = { ...previous };
+        loadedRequests.forEach((request) => {
+          if (!(request.id in next)) {
+            next[request.id] = request.admin_response || "";
+          }
+        });
+        return next;
+      });
       setProducts((productsResult.data || []) as ProductRecord[]);
 
       const loadedReports = (reportsResult.data || []) as ReportRecord[];
@@ -379,6 +427,10 @@ function SuperAdminDashboard() {
 
   const pendingReports = reports.filter(
     (report) => report.status === "pending"
+  ).length;
+
+  const pendingSubscriptionRequests = subscriptionRequests.filter(
+    (request) => request.status === "pending"
   ).length;
 
   const reviewingReports = reports.filter(
@@ -551,6 +603,59 @@ function SuperAdminDashboard() {
       );
     } finally {
       setUpdatingAccountId(null);
+    }
+  };
+
+  const reviewSubscriptionRequest = async (
+    request: SubscriptionChangeRequestRecord,
+    decision: "approved" | "rejected"
+  ) => {
+    if (updatingRequestId) return;
+
+    const owner = profiles.find((profile) => profile.id === request.owner_id);
+    const ownerName = owner?.full_name || "this account";
+    const response = (requestResponses[request.id] || "").trim();
+
+    const confirmed = window.confirm(
+      decision === "approved"
+        ? `Approve ${ownerName}'s request to change from ${request.current_plan} to ${request.requested_plan}? The account plan will be updated.`
+        : `Reject ${ownerName}'s request to change from ${request.current_plan} to ${request.requested_plan}?`
+    );
+
+    if (!confirmed) return;
+
+    setUpdatingRequestId(request.id);
+    setError("");
+    setSuccess("");
+
+    try {
+      const { error } = await supabase.rpc(
+  "admin_review_subscription_request",
+  {
+    p_request_id: request.id,
+    p_decision: decision,
+    p_response: response || null,
+  }
+);
+
+if (error) throw error;
+
+      setSuccess(
+        decision === "approved"
+          ? `${ownerName}'s subscription request was approved and the account plan was updated to ${request.requested_plan}.`
+          : `${ownerName}'s subscription request was rejected.`
+      );
+
+      await loadDashboard(true);
+    } catch (err) {
+      console.error("Subscription request review error:", err);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to review this subscription request."
+      );
+    } finally {
+      setUpdatingRequestId(null);
     }
   };
 
@@ -778,6 +883,15 @@ function SuperAdminDashboard() {
                     {pendingReports > 99 ? "99+" : pendingReports}
                   </span>
                 )}
+
+                {item.id === "subscriptions" &&
+                  pendingSubscriptionRequests > 0 && (
+                    <span className="ml-auto min-w-5 h-5 px-1 rounded-full bg-amber-400 text-amber-950 text-[10px] font-bold flex items-center justify-center">
+                      {pendingSubscriptionRequests > 99
+                        ? "99+"
+                        : pendingSubscriptionRequests}
+                    </span>
+                  )}
 
                 {active && <ChevronRight size={16} className="ml-auto" />}
               </button>
@@ -1285,6 +1399,175 @@ function SuperAdminDashboard() {
                   color="emerald"
                 />
               </div>
+
+              {/* SUBSCRIPTION CHANGE REQUEST REVIEW */}
+              <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
+                <div className="flex flex-col gap-3 border-b border-gray-100 p-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-bold text-gray-900">
+                        Subscription Change Requests
+                      </h3>
+                      {pendingSubscriptionRequests > 0 && (
+                        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-800">
+                          {pendingSubscriptionRequests} pending
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-gray-400">
+                      Review merchant plan requests. Approval updates the account plan through the protected admin RPC.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => loadDashboard(true)}
+                    disabled={refreshing}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      size={14}
+                      className={refreshing ? "animate-spin" : ""}
+                    />
+                    Refresh requests
+                  </button>
+                </div>
+
+                {subscriptionRequests.length === 0 ? (
+                  <EmptyState message="No subscription change requests have been submitted." />
+                ) : (
+                  <div className="divide-y divide-gray-100">
+                    {subscriptionRequests.map((request) => {
+                      const owner = profiles.find(
+                        (profile) => profile.id === request.owner_id
+                      );
+                      const ownerStores = stores.filter(
+                        (store) => store.owner_id === request.owner_id
+                      );
+                      const updating = updatingRequestId === request.id;
+                      const isPending = request.status === "pending";
+
+                      return (
+                        <article key={request.id} className="p-5">
+                          <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h4 className="text-sm font-bold text-gray-900">
+                                  {owner?.full_name || "Unknown account owner"}
+                                </h4>
+                                <StatusBadge status={request.status} />
+                              </div>
+                              <p className="mt-1 text-xs text-gray-500">
+                                {owner?.phone || "No phone number"} · {ownerStores.length}{" "}
+                                {ownerStores.length === 1 ? "store" : "stores"}
+                              </p>
+                              <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                                <StatusBadge status={request.current_plan} />
+                                <span className="text-gray-400">→</span>
+                                <StatusBadge status={request.requested_plan} />
+                                <span className="text-xs text-gray-500">
+                                  {request.billing_cycle} billing
+                                </span>
+                              </div>
+                              <p className="mt-2 text-[11px] text-gray-400">
+                                Submitted {formatDateTime(request.created_at)}
+                                {request.reviewed_at
+                                  ? ` · Reviewed ${formatDateTime(request.reviewed_at)}`
+                                  : ""}
+                              </p>
+                              {request.request_message && (
+                                <div className="mt-3 rounded-xl bg-gray-50 p-3">
+                                  <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                                    Merchant message
+                                  </p>
+                                  <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-gray-700">
+                                    {request.request_message}
+                                  </p>
+                                </div>
+                              )}
+                              {request.admin_response && !isPending && (
+                                <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50 p-3">
+                                  <p className="text-[10px] font-bold uppercase tracking-wider text-blue-600">
+                                    Administrator response
+                                  </p>
+                                  <p className="mt-1 whitespace-pre-wrap text-xs text-blue-900">
+                                    {request.admin_response}
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+
+                            {isPending && (
+                              <div className="w-full shrink-0 space-y-3 xl:max-w-sm">
+                                <div>
+                                  <label
+                                    htmlFor={`request-response-${request.id}`}
+                                    className="mb-1.5 block text-xs font-semibold text-gray-600"
+                                  >
+                                    Response to merchant (optional)
+                                  </label>
+                                  <textarea
+                                    id={`request-response-${request.id}`}
+                                    rows={3}
+                                    maxLength={1000}
+                                    value={requestResponses[request.id] || ""}
+                                    onChange={(event) =>
+                                      setRequestResponses((previous) => ({
+                                        ...previous,
+                                        [request.id]: event.target.value,
+                                      }))
+                                    }
+                                    disabled={updating}
+                                    placeholder="Add an explanation or instructions..."
+                                    className="w-full resize-y rounded-xl border border-gray-200 px-3 py-2 text-xs outline-none focus:border-green-700 disabled:bg-gray-50"
+                                  />
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={updating}
+                                    onClick={() =>
+                                      void reviewSubscriptionRequest(
+                                        request,
+                                        "rejected"
+                                      )
+                                    }
+                                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 px-3 py-2.5 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                                  >
+                                    {updating ? (
+                                      <Loader2 size={14} className="animate-spin" />
+                                    ) : (
+                                      <X size={14} />
+                                    )}
+                                    Reject
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={updating}
+                                    onClick={() =>
+                                      void reviewSubscriptionRequest(
+                                        request,
+                                        "approved"
+                                      )
+                                    }
+                                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-green-800 px-3 py-2.5 text-xs font-bold text-white hover:bg-green-700 disabled:opacity-50"
+                                  >
+                                    {updating ? (
+                                      <Loader2 size={14} className="animate-spin" />
+                                    ) : (
+                                      <Check size={14} />
+                                    )}
+                                    Approve
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <ReportCount

@@ -45,7 +45,7 @@ import {
 } from "lucide-react";
 
 import type { ElementType } from "react";
-import type { StoreIndustry } from "../../types";
+import type { StoreIndustry, StorefrontTemplate } from "../../types";
 
 import { supabase } from "../../lib/supabase";
 import { useDashboardStore } from "../../components/dashboard/DashboardStoreContext";
@@ -647,6 +647,218 @@ const RANGE_DAYS: Record<Exclude<AnalyticsTimeRange, "all">, number> = {
 // ============================================
 // COMPONENT
 // ============================================
+
+
+const STOREFRONT_TEMPLATES: Array<{
+  id: StorefrontTemplate;
+  name: string;
+  description: string;
+  mood: string;
+  swatches: string[];
+}> = [
+  { id: "bistro", name: "Bistro", description: "Warm, inviting and food-first.", mood: "Warm dining", swatches: ["#183c2b", "#d97706", "#f7f1e7"] },
+  { id: "boutique", name: "Boutique", description: "Editorial layouts with refined product focus.", mood: "Editorial", swatches: ["#282522", "#b49a78", "#f7f4ef"] },
+  { id: "beauty", name: "Beauty", description: "Soft, elegant and polished.", mood: "Soft elegance", swatches: ["#80536b", "#d9a7b9", "#fff3f7"] },
+  { id: "tech", name: "Tech", description: "Bold contrast for gadgets and electronics.", mood: "Dark modern", swatches: ["#101827", "#39c6d8", "#dce7f7"] },
+  { id: "market", name: "Market", description: "Fresh, clear and easy to browse.", mood: "Fresh market", swatches: ["#28613b", "#8bbd69", "#f2f8ef"] },
+  { id: "living", name: "Living", description: "Calm, minimal and lifestyle-led.", mood: "Natural minimal", swatches: ["#554536", "#b99a76", "#f3eee6"] },
+];
+
+type TemplatePreviewProduct = { name: string; price: number; image_url: string | null };
+
+function StorefrontTemplatePicker({
+  store,
+  onApplied,
+}: {
+  store: {
+    id: string;
+    name: string;
+    slug: string;
+    logo?: string | null;
+    storefront_template?: StorefrontTemplate | null;
+  };
+  onApplied?: (template: StorefrontTemplate) => void;
+}) {
+  const [savedTemplate, setSavedTemplate] = useState<StorefrontTemplate>(
+    store.storefront_template ?? "bistro"
+  );
+  const [previewTemplate, setPreviewTemplate] = useState<StorefrontTemplate>(
+    store.storefront_template ?? "bistro"
+  );
+  const [previewProducts, setPreviewProducts] = useState<TemplatePreviewProduct[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    supabase
+      .from("products")
+      .select("name, price, image_url")
+      .eq("store_id", store.id)
+      .neq("status", "hidden")
+      .order("sort_order", { ascending: true })
+      .limit(3)
+      .then(({ data, error: fetchError }) => {
+        if (!active) return;
+        if (fetchError) {
+          console.error("Unable to load storefront preview products:", fetchError);
+          return;
+        }
+        setPreviewProducts((data ?? []) as TemplatePreviewProduct[]);
+      });
+    return () => { active = false; };
+  }, [store.id]);
+
+  useEffect(() => {
+    setSavedTemplate(store.storefront_template ?? "bistro");
+    setPreviewTemplate(store.storefront_template ?? "bistro");
+  }, [store.id, store.storefront_template]);
+
+  const activeTemplate = STOREFRONT_TEMPLATES.find((item) => item.id === previewTemplate)!;
+  const hasChanges = previewTemplate !== savedTemplate;
+
+  const applyTemplate = async () => {
+    setSaving(true);
+    setError("");
+    setNotice("");
+    const { error: updateError } = await supabase
+      .from("stores")
+      .update({ storefront_template: previewTemplate })
+      .eq("id", store.id);
+    setSaving(false);
+    if (updateError) {
+      console.error("Unable to apply storefront template:", updateError);
+      setError(updateError.message || "Unable to apply this template.");
+      return;
+    }
+    setSavedTemplate(previewTemplate);
+    onApplied?.(previewTemplate);
+    setNotice(`${activeTemplate.name} template is now live on your storefront.`);
+  };
+
+  return (
+    <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:rounded-3xl sm:p-6">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <div className="mb-1 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.16em] text-orange-600">
+            <Sparkles size={14} /> Storefront appearance
+          </div>
+          <h2 className="font-display text-lg font-bold text-slate-900">Choose your storefront template</h2>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500">
+            All six designs are available to every industry. Preview your store before applying a design.
+          </p>
+        </div>
+        <span className="w-fit rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+          Live template: {STOREFRONT_TEMPLATES.find((item) => item.id === savedTemplate)?.name}
+        </span>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {STOREFRONT_TEMPLATES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => { setPreviewTemplate(item.id); setNotice(""); setError(""); }}
+            className={`overflow-hidden rounded-2xl border text-left transition hover:-translate-y-0.5 hover:shadow-md ${
+              previewTemplate === item.id ? "border-orange-400 ring-2 ring-orange-100" : "border-slate-200"
+            }`}
+          >
+            <div className={`template-swatch template-swatch-${item.id} flex h-28 items-end gap-2 p-3`}>
+              <div className="h-14 w-14 rounded-lg bg-white/80 shadow-sm" />
+              <div className="flex-1 space-y-2 pb-1">
+                <div className="h-2 w-3/4 rounded-full bg-current opacity-60" />
+                <div className="h-2 w-1/2 rounded-full bg-current opacity-30" />
+                <div className="flex gap-1.5">
+                  <div className="h-7 flex-1 rounded-md bg-white/70" />
+                  <div className="h-7 flex-1 rounded-md bg-white/50" />
+                </div>
+              </div>
+              <span className="absolute" />
+            </div>
+            <div className="p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-slate-900">{item.name}</span>
+                {previewTemplate === item.id && <span className="rounded-full bg-orange-50 px-2 py-1 text-[10px] font-bold text-orange-700">PREVIEWING</span>}
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500">{item.description}</p>
+            </div>
+          </button>
+        ))}
+      </div>
+
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Live preview</p>
+            <p className="text-sm font-semibold text-slate-900">{activeTemplate.name} · {store.name}</p>
+          </div>
+          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">Preview only — not published</span>
+        </div>
+        <div className={`template-live-preview template-preview-${previewTemplate} p-4 sm:p-6`}>
+          <div className="mx-auto max-w-3xl">
+            <div className="flex items-center gap-3">
+              {store.logo ? <img src={store.logo} alt="" className="h-11 w-11 rounded-xl object-cover" /> : <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-black/10 text-lg font-bold">{store.name.slice(0,1).toUpperCase()}</div>}
+              <div className="min-w-0">
+                <p className="truncate text-base font-bold">{store.name}</p>
+                <p className="text-[10px] opacity-65">Your online store</p>
+              </div>
+            </div>
+            <div className="my-5 rounded-2xl border border-current/10 bg-white/30 p-4 sm:p-6">
+              <p className="text-[10px] font-bold uppercase tracking-[.2em] opacity-60">{activeTemplate.mood}</p>
+              <h3 className="mt-2 text-2xl font-bold sm:text-3xl">Discover something<br />you’ll love.</h3>
+              <p className="mt-2 max-w-md text-xs opacity-70">A fresh storefront experience, built around {store.name}.</p>
+              <div className="mt-4 inline-flex rounded-full bg-current px-4 py-2 text-[10px] font-bold text-white">EXPLORE COLLECTION</div>
+            </div>
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              {(previewProducts.length ? previewProducts : [
+                { name: "Featured item", price: 299, image_url: null },
+                { name: "Customer favorite", price: 450, image_url: null },
+                { name: "New arrival", price: 199, image_url: null },
+              ]).map((product, index) => (
+                <div key={`${product.name}-${index}`} className="overflow-hidden rounded-xl border border-current/10 bg-white/80 text-slate-800 shadow-sm">
+                  {product.image_url ? <img src={product.image_url} alt={product.name} className="aspect-square w-full object-cover" /> : <div className="aspect-square bg-black/5" />}
+                  <div className="p-2">
+                    <p className="line-clamp-1 text-[10px] font-semibold">{product.name}</p>
+                    <p className="mt-1 text-[10px] font-bold">₱{Number(product.price).toLocaleString("en-PH")}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
+      {notice && <p role="status" className="text-sm font-medium text-emerald-700">{notice}</p>}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs text-slate-500">{hasChanges ? `You're previewing ${activeTemplate.name}. Apply it to publish this design.` : "Your selected template is currently applied."}</p>
+        <button type="button" onClick={applyTemplate} disabled={!hasChanges || saving} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-45">
+          {saving ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />}
+          {saving ? "Applying..." : "Apply template"}
+        </button>
+      </div>
+      <style>{`
+        .template-swatch{position:relative;justify-content:space-between}
+        .template-swatch-bistro{background:#e9e1d3;color:#254631}
+        .template-swatch-boutique{background:#eee9e1;color:#342e28}
+        .template-swatch-beauty{background:#f7e6ed;color:#80536b}
+        .template-swatch-tech{background:#111b2c;color:#54d4e4}
+        .template-swatch-market{background:#e4f0dc;color:#28613b}
+        .template-swatch-living{background:#e8dfd2;color:#554536}
+        .template-preview-bistro{background:#f7f1e7;color:#183c2b}
+        .template-preview-boutique{background:#f7f4ef;color:#282522}
+        .template-preview-beauty{background:#fff3f7;color:#80536b}
+        .template-preview-tech{background:#101827;color:#e7f3ff}
+        .template-preview-market{background:#f2f8ef;color:#28613b}
+        .template-preview-living{background:#f3eee6;color:#554536}
+        .template-preview-boutique .template-live-preview h3,.template-preview-living h3{font-family:Georgia,serif}
+        .template-preview-tech .template-live-preview{}
+      `}</style>
+    </section>
+  );
+}
+
 
 function DashboardSectionPage() {
   const location = useLocation();
@@ -3436,7 +3648,18 @@ function DashboardSectionPage() {
       ) : (
         <>
           {sectionKey === "store-settings" && selectedStore && (
-            <MyStoreSection />
+            <>
+              <StorefrontTemplatePicker
+                store={selectedStore}
+                onApplied={(template) => {
+                  storeContext.setSelectedStore?.({
+                    ...selectedStore,
+                    storefront_template: template,
+                  });
+                }}
+              />
+              <MyStoreSection />
+            </>
           )}
 
           {sectionKey === "products" && (

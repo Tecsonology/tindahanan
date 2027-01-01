@@ -246,6 +246,14 @@ export type StoreStatus =
 
 export type StorePlan = "free" | "starter" | "pro";
 
+export type StorefrontTemplate =
+  | "bistro"
+  | "boutique"
+  | "beauty"
+  | "tech"
+  | "market"
+  | "living";
+
 
 export interface Store {
   id: ID;
@@ -254,6 +262,7 @@ export interface Store {
 
   // Industry identification
   industry?: StoreIndustry;
+  storefrontTemplate?: StorefrontTemplate;
 
   tagline?: string;
   description?: string;

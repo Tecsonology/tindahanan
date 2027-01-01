@@ -59,6 +59,13 @@ type IndustryOptionLabels = {
   plural: string;
 };
 
+const LIGHT_TEMPLATES = new Set([
+  "boutique",
+  "beauty",
+  "market",
+  "living",
+]);
+
 const INDUSTRY_OPTION_LABELS: Record<StoreIndustry, IndustryOptionLabels> = {
   food_beverage: { singular: "Variant", plural: "Variants" },
   fashion_apparel: { singular: "Size", plural: "Sizes" },
@@ -115,13 +122,12 @@ const ProductCard = React.memo(function ProductCard({
   return (
     <div
       onClick={() => onOpenProduct(product)}
-      className={`group flex h-full flex-col overflow-hidden rounded-2xl border p-2.5 shadow-lg backdrop-blur-xl transition duration-200 sm:p-3.5 ${t.card} ${
+      className={`store-template-product-card group flex h-full flex-col overflow-hidden rounded-2xl border p-2.5 shadow-lg backdrop-blur-xl transition duration-200 sm:p-3.5 ${t.card} ${
         isDisabled
-          ? "opacity-55"
+          ? "opacity-60"
           : "cursor-pointer hover:-translate-y-0.5 hover:shadow-2xl active:scale-[0.99]"
       }`}
     >
-      {/* Responsive Image */}
       <div
         className={`relative aspect-square w-full shrink-0 overflow-hidden rounded-xl border sm:aspect-[4/3] ${t.cardMedia}`}
       >
@@ -152,13 +158,12 @@ const ProductCard = React.memo(function ProductCard({
           )}
 
           {product.isPromo && !isSoldOut && (
-            <span className="rounded bg-rose-500 px-1.5 py-0.5 text-[8px] font-extrabold text-white shadow-sm sm:text-[9px]">
+            <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[8px] font-extrabold text-white shadow-sm sm:text-[9px]">
               PROMO
             </span>
           )}
         </div>
 
-        {/* REPORT BUTTON — TOP RIGHT */}
         <button
           type="button"
           onClick={(e) => {
@@ -167,7 +172,7 @@ const ProductCard = React.memo(function ProductCard({
           }}
           aria-label={`Report ${product.name}`}
           title={`Report ${product.name}`}
-          className="absolute right-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/20 text-white shadow-lg backdrop-blur-md transition hover:border-rose-400/50 hover:bg-rose-500 hover:text-white active:scale-90"
+          className="absolute right-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-stone-950/65 text-white shadow-lg backdrop-blur-md transition hover:border-rose-400/60 hover:bg-rose-600 hover:text-white active:scale-90"
         >
           <span className="text-sm" aria-hidden="true">
             ⚑
@@ -175,15 +180,14 @@ const ProductCard = React.memo(function ProductCard({
         </button>
 
         {isSoldOut && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/65 backdrop-blur-[2px]">
-            <span className="rounded border border-white/15 bg-black/75 px-2 py-0.5 text-[10px] font-bold uppercase text-white sm:text-[11px]">
+          <div className="absolute inset-0 flex items-center justify-center bg-black/70 backdrop-blur-[2px]">
+            <span className="rounded border border-white/20 bg-black/80 px-2 py-0.5 text-[10px] font-bold uppercase text-white sm:text-[11px]">
               Sold Out
             </span>
           </div>
         )}
       </div>
 
-      {/* Responsive Card Body */}
       <div className="mt-2.5 flex min-w-0 flex-1 flex-col justify-between sm:mt-3">
         <div>
           <h3
@@ -238,10 +242,7 @@ const ProductCard = React.memo(function ProductCard({
               )}
 
               {qty > 0 && (
-                <p
-                  className="text-[10px] font-semibold"
-                  style={{ color: secondaryColor }}
-                >
+                <p className="text-[10px] font-bold" style={{ color: brandColor }}>
                   {qty} in cart
                 </p>
               )}
@@ -255,7 +256,7 @@ const ProductCard = React.memo(function ProductCard({
                   onOpenProduct(product);
                 }}
                 style={{ backgroundColor: brandColor }}
-                className="w-full shrink-0 rounded-xl border border-white/15 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-md transition hover:brightness-110 active:scale-95 sm:w-auto sm:px-3.5 sm:py-2"
+                className="w-full shrink-0 rounded-xl border border-white/20 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-md transition hover:brightness-110 active:scale-95 sm:w-auto sm:px-3.5 sm:py-2"
               >
                 {hasSizes ? "Choose" : "+ Add"}
               </button>
@@ -276,10 +277,6 @@ function StorePage() {
   const [loadError, setLoadError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // ============================================
-  // STATE
-  // ============================================
-
   const [activeCategory, setActiveCategory] = useState("All");
   const [isCategoriesExpanded, setIsCategoriesExpanded] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -293,22 +290,14 @@ function StorePage() {
   const [selectedSize, setSelectedSize] = useState<Sizes | null>(null);
   const [selectedQuantity, setSelectedQuantity] = useState(1);
 
-  // CHECKOUT STEPS
   const [checkoutStep, setCheckoutStep] = useState(1);
-
-  // CUSTOMER DETAILS
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
-
-  // DELIVERY
   const [deliveryMethod, setDeliveryMethod] =
     useState<DeliveryMethod>("pickup");
   const [deliveryAddress, setDeliveryAddress] = useState("");
-
-  // PAYMENT
   const [paymentMethod, setPaymentMethod] =
     useState<StorePayment["method"]>("gcash");
-
   const [orderNote, setOrderNote] = useState("");
   const [sendError, setSendError] = useState("");
   const [orderConfirmation, setOrderConfirmation] = useState<{
@@ -344,7 +333,6 @@ function StorePage() {
     setIsReportOpen(true);
   }, []);
 
-  // Close store info modal on Escape
   useEffect(() => {
     if (!isInfoOpen) return;
 
@@ -357,10 +345,6 @@ function StorePage() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isInfoOpen]);
-
-  // ============================================
-  // LOAD STORE FROM SUPABASE
-  // ============================================
 
   useEffect(() => {
     let isMounted = true;
@@ -382,6 +366,10 @@ function StorePage() {
 
         if (isMounted) {
           setStore(result ?? null);
+          if (result) {
+            const tpl = result.storefrontTemplate ?? "bistro";
+            setIsDarkTheme(!LIGHT_TEMPLATES.has(tpl));
+          }
         }
       } catch (error) {
         console.error("Failed to load store:", error);
@@ -404,10 +392,6 @@ function StorePage() {
     };
   }, [slug]);
 
-  // ============================================
-  // INITIALIZE CHECKOUT DEFAULTS
-  // ============================================
-
   useEffect(() => {
     if (!store) return;
 
@@ -415,11 +399,8 @@ function StorePage() {
     setPaymentMethod(store.payments[0]?.method ?? "gcash");
   }, [store?.id, store?.deliveryMethods, store?.payments]);
 
-  // ============================================
-  // HELPERS
-  // ============================================
-
   const optionLabels = getIndustryOptionLabels(store?.industry);
+  const template = store?.storefrontTemplate ?? "bistro";
   const brandColor = store?.color || "#0d4d2e";
   const secondaryColor = store?.secondaryColor || "#d97706";
   const isStoreClosed = store?.status !== "active";
@@ -461,10 +442,6 @@ function StorePage() {
     },
     [getProductQuantity]
   );
-
-  // ============================================
-  // CATEGORIES
-  // ============================================
 
   const categories = useMemo<CategoryBarItem[]>(() => {
     if (!store) return [];
@@ -512,10 +489,6 @@ function StorePage() {
     }));
   }, [store]);
 
-  // ============================================
-  // FILTER PRODUCTS
-  // ============================================
-
   const filteredProducts = useMemo(() => {
     if (!store) return [];
 
@@ -537,18 +510,10 @@ function StorePage() {
       .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
   }, [store, activeCategory, deferredSearchQuery]);
 
-  // ============================================
-  // PROMOS
-  // ============================================
-
   const activePromos = useMemo(
     () => store?.promos?.filter((promo) => promo.isActive) ?? [],
     [store]
   );
-
-  // ============================================
-  // CART
-  // ============================================
 
   const addToCart = useCallback(
     (product: Product, quantity = 1, size?: Sizes | null) => {
@@ -638,10 +603,6 @@ function StorePage() {
     [getCartKey]
   );
 
-  // ============================================
-  // TOTALS
-  // ============================================
-
   const totalItems = useMemo(
     () => cart.reduce((sum, item) => sum + item.quantity, 0),
     [cart]
@@ -661,10 +622,6 @@ function StorePage() {
     deliveryMethod === "pickup" ? 0 : store?.deliveryFee ?? 0;
 
   const grandTotal = subtotal + deliveryFee;
-
-  // ============================================
-  // PRODUCT MODAL
-  // ============================================
 
   const openProductModal = useCallback(
     (product: Product) => {
@@ -695,10 +652,6 @@ function StorePage() {
     addToCart(selectedProduct, selectedQuantity, selectedSize);
     closeProductModal();
   };
-
-  // ============================================
-  // CHECKOUT NAVIGATION
-  // ============================================
 
   const openCheckout = () => {
     setCheckoutStep(1);
@@ -775,10 +728,6 @@ function StorePage() {
 
     window.location.assign(data.checkout_url);
   };
-
-  // ============================================
-  // SEND ORDER
-  // ============================================
 
   const handleSendOrder = async () => {
     if (!store || cart.length === 0 || isSubmitting) return;
@@ -949,43 +898,39 @@ function StorePage() {
     }
   };
 
-  // ============================================
-  // THEME TOKENS (LIGHT / DARK GLASSMORPHISM)
-  // ============================================
-
   const t: ThemeTokens = useMemo(
     () =>
       isDarkTheme
         ? {
-            root: "bg-stone-950 text-white selection:bg-white/20 selection:text-white",
+            root: "bg-stone-950 text-stone-50 selection:bg-white/20 selection:text-white",
             bgWash: "bg-stone-950/75",
             bgVignette:
               "bg-gradient-to-b from-stone-950/85 via-stone-950/55 to-stone-950",
             coverOpacity: "opacity-25",
-            header: "border-white/10 bg-stone-950/75",
-            subBar: "border-white/10 bg-stone-950/60",
-            infoModal: "border-white/15 bg-stone-950/95 text-white/80",
+            header: "border-white/15 bg-stone-950/85",
+            subBar: "border-white/10 bg-stone-950/75",
+            infoModal: "border-white/15 bg-stone-950/95 text-stone-100",
             title: "text-white",
-            muted: "text-white/55",
-            subtle: "text-white/45",
+            muted: "text-stone-300",
+            subtle: "text-stone-400",
             pillIdle:
-              "border-white/12 bg-white/[0.06] text-white/75 hover:bg-white/15 hover:text-white",
+              "border-white/15 bg-white/[0.08] text-stone-100 hover:bg-white/15 hover:text-white",
             glassBtn:
-              "border-white/15 bg-white/10 text-white/90 hover:bg-white/20",
+              "border-white/20 bg-white/10 text-stone-100 hover:bg-white/20 hover:text-white",
             input:
-              "border-white/15 bg-white/10 text-white placeholder:text-white/45 focus:border-white/35 focus:bg-white/15 focus:ring-white/10",
-            card: "border-white/12 bg-white/[0.06] hover:border-white/25 hover:bg-white/[0.1] hover:shadow-black/40",
-            cardMedia: "border-white/10 bg-black/30",
-            divider: "border-white/10",
-            modal: "border-white/15 bg-stone-950/95 text-white",
-            modalFooter: "border-white/10 bg-black/35",
+              "border-white/20 bg-stone-900/90 text-white placeholder:text-stone-400 focus:border-white/40 focus:bg-stone-900 focus:ring-white/15",
+            card: "border-white/15 bg-stone-900/70 hover:border-white/30 hover:bg-stone-900/85 hover:shadow-black/50",
+            cardMedia: "border-white/15 bg-black/40",
+            divider: "border-white/15",
+            modal: "border-white/15 bg-stone-950/95 text-stone-50",
+            modalFooter: "border-white/15 bg-stone-900/95",
             optionIdle:
-              "border-white/10 bg-white/[0.05] text-white/80 hover:bg-white/10",
-            surfaceSoft: "border-white/10 bg-white/[0.05]",
+              "border-white/15 bg-white/[0.06] text-stone-100 hover:bg-white/15",
+            surfaceSoft: "border-white/15 bg-white/[0.06]",
             reportStoreBtn:
-              "border-white/10 bg-white/[0.03] text-white/55 hover:border-rose-400/35 hover:bg-rose-500/10 hover:text-rose-300",
+              "border-white/15 bg-white/[0.06] text-stone-200 hover:border-rose-400/50 hover:bg-rose-500/20 hover:text-rose-200",
             reportProductBtn:
-              "text-white/40 hover:bg-rose-500/10 hover:text-rose-300",
+              "text-stone-300 hover:bg-rose-500/20 hover:text-rose-200",
           }
         : {
             root: "bg-[#faf9f6] text-stone-900 selection:bg-stone-900 selection:text-white",
@@ -993,44 +938,40 @@ function StorePage() {
             bgVignette:
               "bg-gradient-to-b from-stone-950/15 via-transparent to-[#faf9f6]",
             coverOpacity: "opacity-15",
-            header: "border-stone-200/70 bg-white/80",
-            subBar: "border-stone-200/60 bg-white/65",
-            infoModal: "border-stone-200/80 bg-white/95 text-stone-600",
+            header: "border-stone-200/80 bg-white/90",
+            subBar: "border-stone-200/70 bg-stone-50/90",
+            infoModal: "border-stone-200 bg-white/98 text-stone-800",
             title: "text-stone-900",
-            muted: "text-stone-500",
-            subtle: "text-stone-400",
+            muted: "text-stone-600",
+            subtle: "text-stone-500",
             pillIdle:
-              "border-stone-200/90 bg-white/80 text-stone-600 hover:bg-stone-100 hover:text-stone-900",
+              "border-stone-200 bg-white/90 text-stone-700 hover:bg-stone-100 hover:text-stone-950",
             glassBtn:
-              "border-stone-200/90 bg-white/80 text-stone-700 hover:bg-stone-100",
+              "border-stone-200 bg-white/90 text-stone-800 hover:bg-stone-100 hover:text-stone-950",
             input:
-              "border-stone-200/90 bg-white/90 text-stone-900 placeholder:text-stone-400 focus:border-stone-400 focus:bg-white focus:ring-stone-900/5",
-            card: "border-stone-200/80 bg-white/85 hover:border-stone-300 hover:bg-white/95 hover:shadow-stone-900/10",
-            cardMedia: "border-stone-200/70 bg-stone-100",
-            divider: "border-stone-200/70",
-            modal: "border-stone-200/80 bg-white/95 text-stone-900",
-            modalFooter: "border-stone-200/70 bg-stone-50/90",
+              "border-stone-300 bg-white text-stone-900 placeholder:text-stone-400 focus:border-stone-500 focus:bg-white focus:ring-stone-900/10",
+            card: "border-stone-200/90 bg-white/92 hover:border-stone-300 hover:bg-white hover:shadow-stone-900/10",
+            cardMedia: "border-stone-200 bg-stone-100",
+            divider: "border-stone-200",
+            modal: "border-stone-200 bg-white/98 text-stone-900",
+            modalFooter: "border-stone-200 bg-stone-50/95",
             optionIdle:
-              "border-stone-200 bg-white/80 text-stone-700 hover:bg-stone-100",
-            surfaceSoft: "border-stone-200/80 bg-stone-50/90",
+              "border-stone-200 bg-white text-stone-800 hover:bg-stone-100",
+            surfaceSoft: "border-stone-200 bg-stone-50",
             reportStoreBtn:
-              "border-stone-200/80 bg-stone-50/80 text-stone-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600",
+              "border-stone-200 bg-stone-50 text-stone-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700",
             reportProductBtn:
-              "text-stone-400 hover:bg-rose-50 hover:text-rose-600",
+              "text-stone-600 hover:bg-rose-50 hover:text-rose-700",
           },
     [isDarkTheme]
   );
-
-  // ============================================
-  // LOADING
-  // ============================================
 
   if (loading) {
     return (
       <div className="font-sans flex min-h-[100svh] items-center justify-center bg-stone-950 text-white">
         <div className="text-center">
           <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-white/15 border-t-white" />
-          <p className="mt-4 text-xs uppercase tracking-[0.25em] text-white/60">
+          <p className="mt-4 text-xs uppercase tracking-[0.25em] text-stone-300">
             Loading store...
           </p>
         </div>
@@ -1040,22 +981,18 @@ function StorePage() {
 
   if (store && store.status === "suspended") {
     return (
-      <div className="font-sans flex min-h-screen items-center justify-center bg-gray-50 p-5">
+      <div className="font-sans flex min-h-screen items-center justify-center bg-stone-50 p-5">
         <div className="max-w-md text-center">
-          <h1 className="font-display text-2xl font-bold text-gray-900">
+          <h1 className="font-display text-2xl font-bold text-stone-900">
             Store Temporarily Unavailable
           </h1>
-          <p className="mt-2 text-gray-500">
+          <p className="mt-2 text-stone-600">
             This store is currently unavailable. Please check again later.
           </p>
         </div>
       </div>
     );
   }
-
-  // ============================================
-  // ERROR / 404
-  // ============================================
 
   if (!store) {
     return (
@@ -1068,7 +1005,7 @@ function StorePage() {
           {loadError ? "Something went wrong" : "Store not found"}
         </h1>
 
-        <p className="mt-2 max-w-xs text-sm text-white/65">
+        <p className="mt-2 max-w-xs text-sm text-stone-300">
           {loadError ||
             "Check the link you entered. This MineYu store might have moved or doesn't exist yet."}
         </p>
@@ -1078,13 +1015,15 @@ function StorePage() {
 
   if (!hasEnteredMenu) {
     return (
-      <StoreHero
-        store={store}
-        onViewMenu={() => {
-          setHasEnteredMenu(true);
-          window.scrollTo({ top: 0, behavior: "auto" });
-        }}
-      />
+      <div className={`store-template-${template}`}>
+        <StoreHero
+          store={store}
+          onViewMenu={() => {
+            setHasEnteredMenu(true);
+            window.scrollTo({ top: 0, behavior: "auto" });
+          }}
+        />
+      </div>
     );
   }
 
@@ -1092,14 +1031,225 @@ function StorePage() {
     (p) => p.status !== "hidden"
   ).length;
 
-  // ============================================
-  // MAIN STORE PAGE
-  // ============================================
-
   return (
     <div
-      className={`font-sans relative min-h-[100svh] overflow-x-clip pb-28 transition-colors duration-200 ${t.root}`}
+      className={`store-template-${template} font-sans relative min-h-[100svh] overflow-x-clip pb-28 transition-colors duration-200 ${t.root}`}
     >
+      <style>{`
+        .store-template-bistro,.store-template-boutique,.store-template-beauty,
+        .store-template-tech,.store-template-market,.store-template-living {
+          --store-brand:${brandColor}; --store-accent:${secondaryColor};
+          min-height:100svh;
+        }
+        .store-template-bistro { --template-radius:1.25rem; background:#11130f; color:#f8f7f2; }
+        .store-template-boutique { background:#f7f3ed !important; color:#28231f !important; }
+        .store-template-beauty { background:#fff7fa !important; color:#482f3d !important; }
+        .store-template-tech { background:#080e19 !important; color:#f4f7ff !important; }
+        .store-template-market { background:#f1f7ed !important; color:#183a25 !important; }
+        .store-template-living { background:#f2ede5 !important; color:#3c332a !important; }
+
+        /* Template-aligned modal & dialog surfaces */
+        .store-template-bistro .store-modal-surface { background:#181b15!important; border-color:rgba(255,255,255,.16)!important; color:#f8f7f2!important; }
+        .store-template-bistro .store-modal-footer { background:#121410!important; border-color:rgba(255,255,255,.14)!important; }
+        .store-template-bistro .store-modal-soft { background:rgba(255,255,255,.06)!important; border-color:rgba(255,255,255,.14)!important; }
+
+        .store-template-boutique .store-modal-surface { background:#fbf8f3!important; border-color:#dfd6c9!important; color:#28231f!important; }
+        .store-template-boutique .store-modal-footer { background:#f2ece2!important; border-color:#dfd6c9!important; }
+        .store-template-boutique .store-modal-soft { background:#f4eee5!important; border-color:#e2d9cc!important; }
+
+        .store-template-beauty .store-modal-surface { background:#fffafd!important; border-color:#edd5e1!important; color:#3d2433!important; }
+        .store-template-beauty .store-modal-footer { background:#fdf1f7!important; border-color:#edd5e1!important; }
+        .store-template-beauty .store-modal-soft { background:#fdf2f8!important; border-color:#f0dbe6!important; }
+
+        .store-template-tech .store-modal-surface { background:#0d1626!important; border-color:#2a3d59!important; color:#f4f7ff!important; }
+        .store-template-tech .store-modal-footer { background:#09101c!important; border-color:#26364d!important; }
+        .store-template-tech .store-modal-soft { background:#132036!important; border-color:#293c56!important; }
+
+        .store-template-market .store-modal-surface { background:#fbfdf8!important; border-color:#d4e4ca!important; color:#183a25!important; }
+        .store-template-market .store-modal-footer { background:#eff6ea!important; border-color:#d4e4ca!important; }
+        .store-template-market .store-modal-soft { background:#f2f8ee!important; border-color:#d8e7cf!important; }
+
+        .store-template-living .store-modal-surface { background:#f8f4ed!important; border-color:#ddd2c2!important; color:#3c332a!important; }
+        .store-template-living .store-modal-footer { background:#efe8dc!important; border-color:#ddd2c2!important; }
+        .store-template-living .store-modal-soft { background:#f2ebe0!important; border-color:#e0d5c6!important; }
+
+        .store-template-boutique .store-modal-surface input,
+        .store-template-boutique .store-modal-surface textarea,
+        .store-template-beauty .store-modal-surface input,
+        .store-template-beauty .store-modal-surface textarea,
+        .store-template-market .store-modal-surface input,
+        .store-template-market .store-modal-surface textarea,
+        .store-template-living .store-modal-surface input,
+        .store-template-living .store-modal-surface textarea {
+          background:#ffffff!important; color:#1f1b17!important; border-color:#cfc4b6!important;
+        }
+
+        .store-template-bistro .store-modal-surface input,
+        .store-template-bistro .store-modal-surface textarea,
+        .store-template-tech .store-modal-surface input,
+        .store-template-tech .store-modal-surface textarea {
+          background:rgba(255,255,255,.08)!important; color:#ffffff!important; border-color:rgba(255,255,255,.2)!important;
+        }
+
+        /* Header / navigation */
+        .store-template-bistro .store-template-header { background:rgba(17,19,15,.94)!important; border-color:rgba(255,255,255,.12)!important; }
+        .store-template-boutique .store-template-header { background:#fbf8f3!important; border-color:#e5ddd2!important; }
+        .store-template-beauty .store-template-header { background:rgba(255,249,252,.96)!important; border-color:#f0dce6!important; }
+        .store-template-tech .store-template-header { background:#0b1423!important; border-color:#26364d!important; }
+        .store-template-market .store-template-header { background:#fbfdf8!important; border-color:#dce8d5!important; }
+        .store-template-living .store-template-header { background:#f8f4ed!important; border-color:#e2d8ca!important; }
+
+        .store-template-boutique .store-template-header,
+        .store-template-beauty .store-template-header,
+        .store-template-market .store-template-header,
+        .store-template-living .store-template-header { color:#29251f!important; }
+        .store-template-boutique .store-template-header h1,
+        .store-template-boutique .store-template-header p,
+        .store-template-beauty .store-template-header h1,
+        .store-template-beauty .store-template-header p,
+        .store-template-market .store-template-header h1,
+        .store-template-market .store-template-header p,
+        .store-template-living .store-template-header h1,
+        .store-template-living .store-template-header p { color:#29251f!important; }
+        .store-template-boutique .store-template-header button,
+        .store-template-beauty .store-template-header button,
+        .store-template-market .store-template-header button,
+        .store-template-living .store-template-header button { color:#3f372f; }
+        .store-template-boutique .store-template-category-nav,
+        .store-template-beauty .store-template-category-nav,
+        .store-template-market .store-template-category-nav,
+        .store-template-living .store-template-category-nav { color:#39332d!important; }
+        .store-template-boutique .store-template-category-nav button:not([style]),
+        .store-template-beauty .store-template-category-nav button:not([style]),
+        .store-template-market .store-template-category-nav button:not([style]),
+        .store-template-living .store-template-category-nav button:not([style]) { color:#4a4138!important; }
+        .store-template-boutique .store-template-product-card,
+        .store-template-beauty .store-template-product-card,
+        .store-template-market .store-template-product-card,
+        .store-template-living .store-template-product-card { color:#29251f!important; }
+        .store-template-boutique .store-template-product-card h3,
+        .store-template-boutique .store-template-product-card .font-display,
+        .store-template-beauty .store-template-product-card h3,
+        .store-template-beauty .store-template-product-card .font-display,
+        .store-template-market .store-template-product-card h3,
+        .store-template-market .store-template-product-card .font-display,
+        .store-template-living .store-template-product-card h3,
+        .store-template-living .store-template-product-card .font-display { color:#29251f!important; }
+        .store-template-boutique .store-template-product-card p,
+        .store-template-beauty .store-template-product-card p,
+        .store-template-market .store-template-product-card p,
+        .store-template-living .store-template-product-card p { color:#63594f!important; }
+        .store-template-boutique .store-template-product-card .line-through,
+        .store-template-beauty .store-template-product-card .line-through,
+        .store-template-market .store-template-product-card .line-through,
+        .store-template-living .store-template-product-card .line-through { color:#85796d!important; }
+        .store-template-boutique .store-template-product-card button,
+        .store-template-beauty .store-template-product-card button,
+        .store-template-market .store-template-product-card button,
+        .store-template-living .store-template-product-card button { color:#fff!important; }
+        .store-template-boutique .store-template-catalog,
+        .store-template-beauty .store-template-catalog,
+        .store-template-market .store-template-catalog,
+        .store-template-living .store-template-catalog { color:#29251f; }
+        .store-template-boutique .store-template-catalog-heading h2,
+        .store-template-beauty .store-template-catalog-heading h2,
+        .store-template-market .store-template-catalog-heading h2,
+        .store-template-living .store-template-catalog-heading h2 { color:#29251f!important; }
+        .store-template-boutique .store-template-catalog-heading p,
+        .store-template-beauty .store-template-catalog-heading p,
+        .store-template-market .store-template-catalog-heading p,
+        .store-template-living .store-template-catalog-heading p { color:#63594f!important; }
+        .store-template-boutique .store-template-header h1,
+        .store-template-living .store-template-header h1 { font-family:Georgia,serif; letter-spacing:-.035em; }
+        .store-template-boutique .store-template-category-nav { background:#f7f3ed!important; border-color:#e5ddd2!important; }
+        .store-template-boutique .store-template-category-nav button { border-radius:0!important; text-transform:uppercase; letter-spacing:.12em; font-size:9px!important; }
+        .store-template-beauty .store-template-category-nav { background:#fff7fa!important; border-color:#f0dce6!important; }
+        .store-template-beauty .store-template-category-nav button { border-radius:999px!important; }
+        .store-template-tech .store-template-category-nav { background:#0b1423!important; border-color:#26364d!important; }
+        .store-template-tech .store-template-category-nav button { border-radius:7px!important; text-transform:uppercase; letter-spacing:.08em; }
+        .store-template-market .store-template-category-nav { background:#f8fcf5!important; border-color:#dce8d5!important; }
+        .store-template-market .store-template-category-nav button { border-radius:10px!important; }
+        .store-template-living .store-template-category-nav { background:#f2ede5!important; border-color:#e2d8ca!important; }
+        .store-template-living .store-template-category-nav button { border-radius:2px!important; letter-spacing:.05em; }
+
+        /* Hero compositions */
+        .store-template-hero { position:relative; isolation:isolate; }
+        .store-template-bistro .store-template-hero { min-height:350px; border-radius:30px; overflow:hidden; background:#26271f; box-shadow:0 25px 70px rgba(0,0,0,.25); }
+        .store-template-bistro .store-template-hero:after { content:""; position:absolute; inset:0; z-index:0; pointer-events:none; background:linear-gradient(90deg,rgba(0,0,0,.78),rgba(0,0,0,.28) 65%,rgba(0,0,0,.05)); }
+        .store-template-bistro .store-template-hero > * { z-index:1; }
+        .store-template-boutique .store-template-hero { display:grid; grid-template-columns:1fr 1fr; min-height:440px; background:#e9e1d6; color:#28231e; border-radius:2px; overflow:hidden; }
+        .store-template-boutique .store-template-hero-copy { padding:clamp(30px,6vw,82px); display:flex; flex-direction:column; justify-content:center; align-items:flex-start; }
+        .store-template-boutique .store-template-hero-title { font-family:Georgia,serif; font-weight:500; letter-spacing:-.06em; line-height:.92; font-size:clamp(2.8rem,6vw,5.7rem); }
+        .store-template-boutique .store-template-hero-media { min-height:380px; }
+        .store-template-beauty .store-template-hero { text-align:center; border-radius:38px; background:linear-gradient(145deg,#f8e5ed,#fff8fb 58%,#f5e5eb); padding:clamp(42px,7vw,78px) 24px 52px; overflow:hidden; }
+        .store-template-beauty .store-template-hero:before { content:""; position:absolute; width:380px;height:380px;border-radius:50%;background:#edcbdc;opacity:.35;filter:blur(2px);top:-240px;left:calc(50% - 190px); }
+        .store-template-beauty .store-template-hero-title { font-family:Georgia,serif; font-weight:500; letter-spacing:-.05em; font-size:clamp(2.8rem,5.5vw,5.2rem); line-height:.98; }
+        .store-template-beauty .store-template-hero-media { width:min(330px,68vw); aspect-ratio:1; margin:30px auto 0; border-radius:48% 48% 44% 44%; overflow:hidden; box-shadow:0 28px 65px rgba(128,65,96,.2); }
+        .store-template-tech .store-template-hero { min-height:390px; display:grid; grid-template-columns:1.05fr .95fr; background:radial-gradient(circle at 85% 20%,#203b5a,#101b2c 45%,#0b1220 100%); border:1px solid #2a3b54; border-radius:20px; overflow:hidden; }
+        .store-template-tech .store-template-hero-copy { padding:clamp(28px,5vw,68px); display:flex; flex-direction:column; justify-content:center; align-items:flex-start; }
+        .store-template-tech .store-template-hero-title { font-weight:950; letter-spacing:-.07em; line-height:.9; font-size:clamp(3rem,6vw,6rem); text-transform:uppercase; }
+        .store-template-tech .store-template-hero-media { min-height:330px; clip-path:polygon(12% 0,100% 0,100% 100%,0 100%); }
+        .store-template-market .store-template-hero { border-radius:26px; background:linear-gradient(110deg,#dcebd4,#eaf3e3); padding:clamp(28px,4.5vw,54px); display:grid; grid-template-columns:1fr minmax(150px,34%); align-items:center; gap:24px; overflow:hidden; }
+        .store-template-market .store-template-hero-title { font-weight:950; letter-spacing:-.065em; line-height:.9; font-size:clamp(2.8rem,5.5vw,5.2rem); }
+        .store-template-market .store-template-hero-media { width:100%; aspect-ratio:1; border-radius:50%; overflow:hidden; border:10px solid rgba(255,255,255,.7); box-shadow:0 18px 45px rgba(35,85,40,.15); }
+        .store-template-living .store-template-hero { display:grid; grid-template-columns:1.1fr .9fr; min-height:420px; background:#e7ddcf; border-radius:3px; overflow:hidden; }
+        .store-template-living .store-template-hero-copy { padding:clamp(30px,5vw,72px); display:flex; flex-direction:column; justify-content:center; align-items:flex-start; }
+        .store-template-living .store-template-hero-title { font-family:Georgia,serif; font-weight:500; letter-spacing:-.065em; line-height:.94; font-size:clamp(2.9rem,5.8vw,5.5rem); }
+        .store-template-living .store-template-hero-media { min-height:360px; }
+
+        .store-template-hero-media img { width:100%; height:100%; object-fit:cover; display:block; }
+        .store-template-hero-cta { display:inline-flex; align-items:center; justify-content:center; gap:8px; margin-top:24px; padding:14px 23px; border-radius:999px; color:white; font-size:10px; font-weight:850; letter-spacing:.13em; text-transform:uppercase; transition:filter .2s,transform .2s; }
+        .store-template-hero-cta:hover { filter:brightness(1.1); transform:translateY(-2px); }
+        .store-template-eyebrow { font-size:10px; font-weight:850; letter-spacing:.24em; text-transform:uppercase; opacity:.8; }
+        .store-template-catalog { max-width:76rem; }
+        .store-template-catalog-heading { margin-bottom:24px; }
+        .store-template-boutique .store-template-catalog-heading h2,
+        .store-template-living .store-template-catalog-heading h2 { font-family:Georgia,serif; font-weight:500; letter-spacing:-.045em; }
+        .store-template-beauty .store-template-catalog-heading { text-align:center; padding:24px 0 12px; }
+        .store-template-tech .store-template-catalog-heading { border-bottom:1px solid #26364d; padding-bottom:18px; }
+        .store-template-market .store-template-catalog-heading { border-bottom:2px solid #dce8d5; padding-bottom:18px; }
+        .store-template-grid { align-items:stretch; }
+        .store-template-bistro .store-template-product-card { border-radius:1.35rem!important; }
+        .store-template-boutique .store-template-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+        .store-template-boutique .store-template-product-card { border-radius:0!important; box-shadow:none!important; background:#fff!important; border-color:#e7e0d7!important; padding:0!important; }
+        .store-template-boutique .store-template-product-card > div:first-child { border-radius:0!important; aspect-ratio:3/4!important; }
+        .store-template-boutique .store-template-product-card h3 { text-transform:uppercase; letter-spacing:.08em; font-size:.72rem; }
+        .store-template-boutique .store-template-product-card > div:nth-child(2) { padding:0 12px 14px; }
+        .store-template-beauty .store-template-grid { gap:18px; }
+        .store-template-beauty .store-template-product-card { border-radius:1.8rem!important; background:rgba(255,255,255,.96)!important; border-color:#f2dce7!important; box-shadow:0 14px 35px rgba(128,65,96,.1)!important; }
+        .store-template-tech .store-template-grid { gap:14px; }
+        .store-template-tech .store-template-product-card { border-radius:.7rem!important; background:#111c2d!important; border-color:#293c56!important; box-shadow:0 12px 30px rgba(0,0,0,.3)!important; }
+        .store-template-tech .store-template-product-card > div:first-child { border-radius:.4rem!important; }
+        .store-template-tech .store-template-product-card h3 { letter-spacing:.015em; }
+        .store-template-market .store-template-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+        .store-template-market .store-template-product-card { border-radius:1rem!important; background:#fff!important; border:1px solid #dcebd7!important; box-shadow:0 8px 22px rgba(30,80,40,.08)!important; }
+        .store-template-living .store-template-grid { gap:18px; }
+        .store-template-living .store-template-product-card { border-radius:.35rem!important; background:#fffdf9!important; border-color:#e5dacb!important; box-shadow:0 10px 26px rgba(67,48,29,.08)!important; }
+        .store-template-living .store-template-product-card h3 { font-family:Georgia,serif; font-weight:600; }
+        @media(min-width:640px) {
+          .store-template-boutique .store-template-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; }
+          .store-template-market .store-template-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+        }
+        @media(min-width:1024px) {
+          .store-template-bistro .store-template-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+          .store-template-boutique .store-template-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+          .store-template-beauty .store-template-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+          .store-template-tech .store-template-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+          .store-template-market .store-template-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+          .store-template-living .store-template-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+        }
+        @media(max-width:640px) {
+          .store-template-boutique .store-template-hero,.store-template-tech .store-template-hero,
+          .store-template-living .store-template-hero { grid-template-columns:1fr; }
+          .store-template-boutique .store-template-hero-media,.store-template-tech .store-template-hero-media,
+          .store-template-living .store-template-hero-media { min-height:230px; max-height:300px; }
+          .store-template-boutique .store-template-hero-copy,.store-template-tech .store-template-hero-copy,
+          .store-template-living .store-template-hero-copy { padding:34px 25px; }
+          .store-template-market .store-template-hero { grid-template-columns:1fr 110px; gap:12px; }
+          .store-template-market .store-template-hero-media { border-width:6px; }
+        }
+      `}</style>
+
       {/* FULL-SCREEN COVER IMAGE BACKGROUND */}
       <div
         className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
@@ -1118,24 +1268,20 @@ function StorePage() {
           />
         )}
 
-        {/* Brand glow */}
         <div
           className="absolute -top-24 left-1/2 h-[26rem] w-[44rem] -translate-x-1/2 rounded-full opacity-20 blur-[110px]"
           style={{ backgroundColor: brandColor }}
         />
 
-        {/* Readability overlays */}
         <div className={`absolute inset-0 ${t.bgWash}`} />
         <div className={`absolute inset-0 ${t.bgVignette}`} />
       </div>
 
       {/* FOREGROUND CONTENT */}
       <div className="relative z-10">
-        {/* STICKY HEADER + CATEGORY WRAPPER */}
         <div className="sticky top-0 z-30">
-          {/* GLASS HEADER */}
           <header
-            className={`border-b backdrop-blur-xl transition-colors duration-200 ${t.header}`}
+            className={`store-template-header border-b backdrop-blur-xl transition-colors duration-200 ${t.header}`}
           >
             <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
               <button
@@ -1171,7 +1317,6 @@ function StorePage() {
                 </div>
               </button>
 
-              {/* DESKTOP / TABLET SEARCH BESIDE LOGO */}
               <div className="relative hidden min-w-0 max-w-sm flex-1 md:block">
                 <input
                   type="text"
@@ -1204,15 +1349,15 @@ function StorePage() {
                   className={`hidden items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-semibold backdrop-blur-md sm:inline-flex ${
                     store.status === "active"
                       ? isDarkTheme
-                        ? "border-emerald-400/30 bg-emerald-500/15 text-emerald-300"
-                        : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                        ? "border-emerald-400/35 bg-emerald-500/20 text-emerald-200"
+                        : "border-emerald-300 bg-emerald-50 text-emerald-800"
                       : store.status === "paused"
                         ? isDarkTheme
-                          ? "border-amber-400/30 bg-amber-500/15 text-amber-300"
-                          : "border-amber-200 bg-amber-50 text-amber-700"
+                          ? "border-amber-400/35 bg-amber-500/20 text-amber-200"
+                          : "border-amber-300 bg-amber-50 text-amber-800"
                         : isDarkTheme
-                          ? "border-rose-400/30 bg-rose-500/15 text-rose-300"
-                          : "border-rose-200 bg-rose-50 text-rose-700"
+                          ? "border-rose-400/35 bg-rose-500/20 text-rose-200"
+                          : "border-rose-300 bg-rose-50 text-rose-800"
                   }`}
                 >
                   <span
@@ -1221,7 +1366,7 @@ function StorePage() {
                         ? "animate-pulse bg-emerald-400"
                         : store.status === "paused"
                           ? "bg-amber-400"
-                          : "bg-rose-400"
+                          : "bg-rose-500"
                     }`}
                   />
                   {store.status === "active"
@@ -1250,14 +1395,15 @@ function StorePage() {
                   onClick={() => setIsInfoOpen(true)}
                   aria-haspopup="dialog"
                   aria-expanded={isInfoOpen}
-                  className={``}
+                  aria-label="Store information"
+                  title="Store information"
+                  className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-md transition ${t.glassBtn}`}
                 >
-                  <InfoIcon className="opacity-40"/>
+                  <InfoIcon size={15} />
                 </button>
               </div>
             </div>
 
-            {/* MOBILE SEARCH ROW */}
             <div className={`border-t px-4 py-2 md:hidden ${t.subBar}`}>
               <div className="relative mx-auto max-w-xl">
                 <input
@@ -1287,7 +1433,6 @@ function StorePage() {
               </div>
             </div>
 
-            {/* MOBILE STATUS */}
             <div
               className={`border-t px-4 py-1.5 text-center sm:hidden ${t.subBar}`}
             >
@@ -1296,14 +1441,14 @@ function StorePage() {
                   store.status === "active"
                     ? isDarkTheme
                       ? "text-emerald-300"
-                      : "text-emerald-700"
+                      : "text-emerald-800"
                     : store.status === "paused"
                       ? isDarkTheme
                         ? "text-amber-300"
-                        : "text-amber-700"
+                        : "text-amber-800"
                       : isDarkTheme
                         ? "text-rose-300"
-                        : "text-rose-700"
+                        : "text-rose-800"
                 }`}
               >
                 <span
@@ -1312,7 +1457,7 @@ function StorePage() {
                       ? "bg-emerald-400"
                       : store.status === "paused"
                         ? "bg-amber-400"
-                        : "bg-rose-400"
+                        : "bg-rose-500"
                   }`}
                 />
                 {store.status === "active"
@@ -1324,9 +1469,8 @@ function StorePage() {
             </div>
           </header>
 
-          {/* CENTERED CATEGORY NAVIGATION (STAYS STICKY WITH HEADER) */}
           <div
-            className={`border-b backdrop-blur-xl transition-colors duration-200 ${t.header}`}
+            className={`store-template-category-nav border-b backdrop-blur-xl transition-colors duration-200 ${t.header}`}
           >
             <div className="mx-auto max-w-5xl px-4 py-2.5 sm:px-6 sm:py-3">
               <div className="flex items-center justify-between gap-2">
@@ -1386,7 +1530,7 @@ function StorePage() {
                         ? "Collapse category cards"
                         : "Expand categories into cards"
                     }
-                    className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-[11px] font-semibold backdrop-blur-md transition ${t.glassBtn} opacity-50`}
+                    className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-[11px] font-semibold backdrop-blur-md transition ${t.glassBtn}`}
                   >
                     <span className="text-[10px]" aria-hidden="true">
                       {isCategoriesExpanded ? "▲" : "▼"}
@@ -1395,7 +1539,6 @@ function StorePage() {
                 )}
               </div>
 
-              {/* EXPANDED CATEGORY IMAGE CARDS */}
               {isCategoriesExpanded && (
                 <div className={`mt-3 border-t pt-3.5 ${t.divider}`}>
                   <div className="grid max-h-[60vh] grid-cols-2 gap-2.5 overflow-y-auto pr-0.5 sm:grid-cols-3 sm:gap-3 md:grid-cols-4">
@@ -1434,13 +1577,13 @@ function StorePage() {
                         </div>
                       )}
 
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/45 to-black/25 transition group-hover:from-black/80" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/45 to-black/25 transition group-hover:from-black/85" />
 
                       <div className="absolute inset-0 z-10 flex flex-col items-center justify-center px-2 text-white">
                         <span className="font-display line-clamp-2 text-xs font-bold drop-shadow-sm sm:text-sm">
                           All Items
                         </span>
-                        <span className="mt-1 rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-semibold backdrop-blur-xs">
+                        <span className="mt-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold backdrop-blur-xs">
                           {visibleProductCount}
                         </span>
                       </div>
@@ -1485,13 +1628,13 @@ function StorePage() {
                             </div>
                           )}
 
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/45 to-black/25 transition group-hover:from-black/80" />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/45 to-black/25 transition group-hover:from-black/85" />
 
                           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center px-2 text-white">
                             <span className="font-display line-clamp-2 text-lg font-bold drop-shadow-sm sm:text-lg">
                               {category.name}
                             </span>
-                            <span className="mt-1 rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-semibold backdrop-blur-xs">
+                            <span className="mt-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold backdrop-blur-xs">
                               {category.count}
                             </span>
                           </div>
@@ -1505,6 +1648,297 @@ function StorePage() {
           </div>
         </div>
 
+        {/* TEMPLATE HERO */}
+        <section
+          className={`store-template-hero mx-auto mt-5 w-[calc(100%-2rem)] max-w-6xl sm:mt-7 sm:w-[calc(100%-3rem)] ${
+            template === "bistro" ? "relative" : ""
+          }`}
+        >
+          {template === "bistro" && (
+            <>
+              {store.coverImage && (
+                <img
+                  src={store.coverImage}
+                  alt=""
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-black/15" />
+              <div className="relative z-10 flex min-h-[330px] max-w-2xl flex-col items-start justify-center p-7 text-white sm:p-12">
+                <span className="store-template-eyebrow text-white/80">
+                  Welcome to
+                </span>
+                <h2 className="font-display mt-3 text-4xl font-black leading-[.98] tracking-tight sm:text-6xl">
+                  {store.name}
+                </h2>
+                <p className="mt-4 max-w-lg text-sm leading-relaxed text-white/80 sm:text-base">
+                  {store.tagline ||
+                    "Good food, good moments. Find your next favorite."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    document
+                      .getElementById("store-catalog")
+                      ?.scrollIntoView({ behavior: "smooth" })
+                  }
+                  className="store-template-hero-cta"
+                  style={{ backgroundColor: brandColor }}
+                >
+                  Explore the menu <span aria-hidden="true">→</span>
+                </button>
+              </div>
+              <div className="absolute bottom-5 right-6 z-10 hidden rounded-full border border-white/25 bg-black/55 px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-white backdrop-blur-md sm:block">
+                {visibleProductCount} items available
+              </div>
+            </>
+          )}
+
+          {template === "boutique" && (
+            <>
+              <div className="store-template-hero-copy">
+                <span className="store-template-eyebrow">
+                  A considered collection
+                </span>
+                <h2 className="store-template-hero-title mt-5">
+                  Style that speaks for itself.
+                </h2>
+                <p className="mt-5 max-w-sm text-sm leading-relaxed text-stone-700">
+                  {store.tagline ||
+                    `Discover the latest pieces from ${store.name}.`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    document
+                      .getElementById("store-catalog")
+                      ?.scrollIntoView({ behavior: "smooth" })
+                  }
+                  className="store-template-hero-cta"
+                  style={{ backgroundColor: brandColor }}
+                >
+                  Shop the collection <span aria-hidden="true">↗</span>
+                </button>
+              </div>
+              <div className="store-template-hero-media">
+                {store.coverImage ? (
+                  <img
+                    src={store.coverImage}
+                    alt={`${store.name} collection`}
+                  />
+                ) : store.products.find((p) => p.status !== "hidden" && p.image)
+                    ?.image ? (
+                  <img
+                    src={
+                      store.products.find(
+                        (p) => p.status !== "hidden" && p.image
+                      )!.image!
+                    }
+                    alt="Featured collection"
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center bg-stone-300 text-6xl">
+                    ✦
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {template === "beauty" && (
+            <div className="mx-auto flex max-w-3xl flex-col items-center">
+              <span
+                className="store-template-eyebrow"
+                style={{ color: brandColor }}
+              >
+                A little moment for you
+              </span>
+              <h2 className="store-template-hero-title mt-4">{store.name}</h2>
+              <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#654b5c]">
+                {store.tagline ||
+                  "Thoughtful essentials for your everyday ritual."}
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  document
+                    .getElementById("store-catalog")
+                    ?.scrollIntoView({ behavior: "smooth" })
+                }
+                className="store-template-hero-cta"
+                style={{ backgroundColor: brandColor }}
+              >
+                Discover your favorites <span aria-hidden="true">→</span>
+              </button>
+              <div className="store-template-hero-media">
+                {store.coverImage ? (
+                  <img
+                    src={store.coverImage}
+                    alt={`${store.name} featured collection`}
+                  />
+                ) : store.products.find((p) => p.status !== "hidden" && p.image)
+                    ?.image ? (
+                  <img
+                    src={
+                      store.products.find(
+                        (p) => p.status !== "hidden" && p.image
+                      )!.image!
+                    }
+                    alt="Featured product"
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center bg-[#f1dce6] text-6xl">
+                    ✿
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {template === "tech" && (
+            <>
+              <div className="store-template-hero-copy text-white">
+                <span className="store-template-eyebrow text-cyan-300">
+                  Upgrade your everyday
+                </span>
+                <h2 className="store-template-hero-title mt-5">{store.name}</h2>
+                <p className="mt-5 max-w-md text-sm leading-relaxed text-slate-200">
+                  {store.tagline ||
+                    "Explore powerful picks, smart essentials and the latest gear."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    document
+                      .getElementById("store-catalog")
+                      ?.scrollIntoView({ behavior: "smooth" })
+                  }
+                  className="store-template-hero-cta"
+                  style={{ backgroundColor: brandColor }}
+                >
+                  Browse products <span aria-hidden="true">→</span>
+                </button>
+              </div>
+              <div className="store-template-hero-media">
+                {store.coverImage ? (
+                  <img src={store.coverImage} alt={`${store.name} featured`} />
+                ) : store.products.find((p) => p.status !== "hidden" && p.image)
+                    ?.image ? (
+                  <img
+                    src={
+                      store.products.find(
+                        (p) => p.status !== "hidden" && p.image
+                      )!.image!
+                    }
+                    alt="Featured gadget"
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center bg-slate-800 text-7xl">
+                    ⌘
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {template === "market" && (
+            <>
+              <div>
+                <span className="store-template-eyebrow text-emerald-900">
+                  Fresh finds, everyday
+                </span>
+                <h2 className="store-template-hero-title mt-4">{store.name}</h2>
+                <p className="mt-4 max-w-lg text-sm leading-relaxed text-emerald-950/80">
+                  {store.tagline ||
+                    "Good things for your home, pantry and daily routine."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    document
+                      .getElementById("store-catalog")
+                      ?.scrollIntoView({ behavior: "smooth" })
+                  }
+                  className="store-template-hero-cta"
+                  style={{ backgroundColor: brandColor }}
+                >
+                  Start shopping <span aria-hidden="true">→</span>
+                </button>
+              </div>
+              <div className="store-template-hero-media">
+                {store.coverImage ? (
+                  <img src={store.coverImage} alt={`${store.name} market`} />
+                ) : store.products.find((p) => p.status !== "hidden" && p.image)
+                    ?.image ? (
+                  <img
+                    src={
+                      store.products.find(
+                        (p) => p.status !== "hidden" && p.image
+                      )!.image!
+                    }
+                    alt="Featured item"
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center bg-emerald-200 text-7xl">
+                    🌿
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {template === "living" && (
+            <>
+              <div className="store-template-hero-copy">
+                <span className="store-template-eyebrow">
+                  The art of living well
+                </span>
+                <h2 className="store-template-hero-title mt-5">
+                  Make room for better.
+                </h2>
+                <p className="mt-5 max-w-sm text-sm leading-relaxed text-stone-700">
+                  {store.tagline ||
+                    `A thoughtful selection from ${store.name}.`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    document
+                      .getElementById("store-catalog")
+                      ?.scrollIntoView({ behavior: "smooth" })
+                  }
+                  className="store-template-hero-cta"
+                  style={{ backgroundColor: brandColor }}
+                >
+                  Explore the edit <span aria-hidden="true">↗</span>
+                </button>
+              </div>
+              <div className="store-template-hero-media">
+                {store.coverImage ? (
+                  <img
+                    src={store.coverImage}
+                    alt={`${store.name} lifestyle`}
+                  />
+                ) : store.products.find((p) => p.status !== "hidden" && p.image)
+                    ?.image ? (
+                  <img
+                    src={
+                      store.products.find(
+                        (p) => p.status !== "hidden" && p.image
+                      )!.image!
+                    }
+                    alt="Featured home item"
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center bg-stone-300 text-7xl">
+                    ⌂
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+
         {/* PROMOTIONS */}
         {activePromos.length > 0 && (
           <section className="mx-auto max-w-4xl space-y-2.5 px-4 pt-5 sm:px-6">
@@ -1516,15 +1950,15 @@ function StorePage() {
                 <div className="min-w-0">
                   <span
                     style={{
-                      borderColor: `${secondaryColor}55`,
-                      backgroundColor: `${secondaryColor}18`,
-                      color: secondaryColor,
+                      backgroundColor: secondaryColor,
                     }}
-                    className="inline-block rounded-full border px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.2em]"
+                    className="inline-block rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.2em] text-white"
                   >
                     Special Offer
                   </span>
-                  <h3 className={`font-display mt-1.5 text-sm font-bold ${t.title}`}>
+                  <h3
+                    className={`font-display mt-1.5 text-sm font-bold ${t.title}`}
+                  >
                     {promo.title}
                   </h3>
                   <p className={`mt-0.5 text-xs ${t.muted}`}>
@@ -1536,13 +1970,11 @@ function StorePage() {
                   <div
                     style={{
                       borderColor: secondaryColor,
-                      backgroundColor: `${secondaryColor}12`,
                     }}
-                    className="shrink-0 rounded-xl border border-dashed px-3.5 py-2 text-center"
+                    className={`shrink-0 rounded-xl border border-dashed px-3.5 py-2 text-center ${t.surfaceSoft}`}
                   >
                     <p
-                      className="text-[9px] font-semibold uppercase tracking-wider"
-                      style={{ color: secondaryColor }}
+                      className={`text-[9px] font-semibold uppercase tracking-wider ${t.subtle}`}
                     >
                       Code
                     </p>
@@ -1556,8 +1988,73 @@ function StorePage() {
           </section>
         )}
 
-        {/* CENTERED GLASS PRODUCT CATALOG */}
-        <main className="mx-auto mt-6 max-w-5xl px-4 sm:px-6">
+        {/* CATALOG */}
+        <main
+          id="store-catalog"
+          className="store-template-catalog mx-auto mt-8 max-w-5xl px-4 sm:px-6"
+        >
+          <div
+            className="store-template-catalog-heading"
+            style={
+              template === "bistro"
+                ? { borderLeft: `4px solid ${brandColor}`, paddingLeft: 16 }
+                : undefined
+            }
+          >
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p
+                  className="store-template-eyebrow"
+                  style={{ color: brandColor }}
+                >
+                  {template === "bistro"
+                    ? "Made with care"
+                    : template === "boutique"
+                      ? "Curated for you"
+                      : template === "beauty"
+                        ? "Your favorites"
+                        : template === "tech"
+                          ? "The lineup"
+                          : template === "market"
+                            ? "Browse the shelves"
+                            : "Selected pieces"}
+                </p>
+                <h2 className="font-display mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
+                  {activeCategory === "All"
+                    ? template === "bistro"
+                      ? "Explore the menu"
+                      : template === "boutique"
+                        ? "The collection"
+                        : template === "beauty"
+                          ? "Find your ritual"
+                          : template === "tech"
+                            ? "Explore products"
+                            : template === "market"
+                              ? "Fresh picks"
+                              : "The collection"
+                    : activeCategory}
+                </h2>
+                <p className={`mt-1 text-xs ${t.muted}`}>
+                  {searchQuery
+                    ? `Showing results for “${searchQuery}”`
+                    : `${filteredProducts.length} ${
+                        filteredProducts.length === 1 ? "item" : "items"
+                      } to discover`}
+                </p>
+              </div>
+              {template === "tech" && (
+                <span className="rounded-lg border border-cyan-400/30 bg-cyan-400/15 px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-cyan-200">
+                  Official Store Catalog
+                </span>
+              )}
+              {template === "market" && (
+                <span className="rounded-full border border-emerald-800/20 bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-emerald-900">
+                  Fresh • Local • Convenient
+                </span>
+              )}
+            </div>
+          </div>
+
           {filteredProducts.length === 0 ? (
             <div
               className={`mx-auto max-w-md rounded-3xl border py-14 text-center shadow-xl backdrop-blur-xl ${t.card}`}
@@ -1579,7 +2076,11 @@ function StorePage() {
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:gap-5">
+            <div
+              className={`store-template-grid grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:gap-5 ${
+                template === "market" ? "xl:grid-cols-4" : ""
+              } ${template === "tech" ? "lg:grid-cols-4" : ""}`}
+            >
               {filteredProducts.map((product) => (
                 <ProductCard
                   key={product.id}
@@ -1600,10 +2101,7 @@ function StorePage() {
         </main>
       </div>
 
-      {/* ============================================
-          STORE INFO MODAL
-      ============================================ */}
-
+      {/* STORE INFO MODAL */}
       {isInfoOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
@@ -1615,7 +2113,7 @@ function StorePage() {
             aria-modal="true"
             aria-labelledby="store-info-title"
             onClick={(e) => e.stopPropagation()}
-            className={`flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border shadow-2xl backdrop-blur-xl ${t.infoModal}`}
+            className={`store-modal-surface flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border shadow-2xl backdrop-blur-xl ${t.infoModal}`}
           >
             <div
               className={`flex items-center justify-between gap-3 border-b px-5 py-4 ${t.divider}`}
@@ -1652,16 +2150,18 @@ function StorePage() {
                   Location & Delivery
                 </p>
 
-                {store.address && <p className={t.title}>{store.address}</p>}
+                {store.address && (
+                  <p className={`font-medium ${t.title}`}>{store.address}</p>
+                )}
 
                 {(store.barangay || store.city) && (
-                  <p className="mt-1">
+                  <p className={`mt-1 ${t.muted}`}>
                     {[store.barangay, store.city].filter(Boolean).join(", ")}
                   </p>
                 )}
 
                 {store.hours && (
-                  <p className="mt-1">
+                  <p className={`mt-1 ${t.muted}`}>
                     Hours: {store.hours.open} – {store.hours.close}
                   </p>
                 )}
@@ -1671,15 +2171,15 @@ function StorePage() {
                     href={store.googleMapsUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="mt-2 inline-block font-semibold underline underline-offset-4"
-                    style={{ color: secondaryColor }}
+                    className="mt-2 inline-block font-bold underline underline-offset-4"
+                    style={{ color: brandColor }}
                   >
                     View Location →
                   </a>
                 )}
 
                 {store.deliveryMethods.length > 0 && (
-                  <p className="mt-2 capitalize">
+                  <p className={`mt-2 capitalize ${t.muted}`}>
                     Delivery: {store.deliveryMethods.join(" • ")}
                   </p>
                 )}
@@ -1702,7 +2202,7 @@ function StorePage() {
                   {store.payments.map((payment) => (
                     <span
                       key={payment.method}
-                      className={`rounded-full border px-3 py-1.5 text-[10px] font-semibold uppercase backdrop-blur-md ${t.glassBtn}`}
+                      className={`store-modal-soft rounded-full border px-3 py-1.5 text-[10px] font-semibold uppercase ${t.title}`}
                     >
                       {payment.method}
                     </span>
@@ -1731,7 +2231,7 @@ function StorePage() {
         </div>
       )}
 
-      {/* FLOATING GLASS CART */}
+      {/* FLOATING CART */}
       {totalItems > 0 && (
         <div className="fixed inset-x-0 bottom-4 z-30 px-4">
           <div className="mx-auto max-w-2xl">
@@ -1739,10 +2239,10 @@ function StorePage() {
               type="button"
               onClick={openCheckout}
               style={{ backgroundColor: brandColor }}
-              className="flex w-full items-center justify-between rounded-2xl border border-white/20 px-5 py-4 text-white shadow-2xl shadow-black/40 backdrop-blur-xl transition hover:brightness-110 active:scale-[0.99]"
+              className="flex w-full items-center justify-between rounded-2xl border border-white/25 px-5 py-4 text-white shadow-2xl shadow-black/40 backdrop-blur-xl transition hover:brightness-110 active:scale-[0.99]"
             >
               <div className="flex items-center gap-3">
-                <span className="rounded-lg bg-black/25 px-2.5 py-1 text-xs font-extrabold">
+                <span className="rounded-lg bg-black/30 px-2.5 py-1 text-xs font-extrabold">
                   {totalItems} {totalItems === 1 ? "item" : "items"}
                 </span>
 
@@ -1757,10 +2257,7 @@ function StorePage() {
         </div>
       )}
 
-      {/* ============================================
-          SELECTED PRODUCT MODAL
-      ============================================ */}
-
+      {/* SELECTED PRODUCT MODAL */}
       {selectedProduct && (
         <div
           className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
@@ -1771,9 +2268,9 @@ function StorePage() {
             aria-modal="true"
             aria-label={`${selectedProduct.name} details`}
             onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-md overflow-hidden rounded-3xl border shadow-2xl backdrop-blur-xl ${t.modal}`}
+            className={`store-modal-surface w-full max-w-md overflow-hidden rounded-3xl border shadow-2xl backdrop-blur-xl ${t.modal}`}
           >
-            <div className="relative h-60 bg-black/40 sm:h-64">
+            <div className="relative h-60 bg-stone-900 sm:h-64">
               {selectedProduct.image ? (
                 <img
                   src={selectedProduct.image}
@@ -1782,18 +2279,18 @@ function StorePage() {
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <div className="flex h-full w-full items-center justify-center text-6xl text-white/30">
+                <div className="flex h-full w-full items-center justify-center text-6xl text-white/40">
                   🛍️
                 </div>
               )}
 
-              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/25" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/30" />
 
               <button
                 type="button"
                 onClick={closeProductModal}
                 aria-label="Close product details"
-                className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/55 text-white backdrop-blur-md transition hover:bg-black/75"
+                className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-black/65 text-white backdrop-blur-md transition hover:bg-black/85"
               >
                 ✕
               </button>
@@ -1801,14 +2298,14 @@ function StorePage() {
               {selectedProduct.isBestSeller && (
                 <span
                   style={{ backgroundColor: secondaryColor }}
-                  className="absolute bottom-3 left-3 rounded-lg px-2.5 py-1 text-[10px] font-extrabold text-white"
+                  className="absolute bottom-3 left-3 rounded-lg px-2.5 py-1 text-[10px] font-extrabold text-white shadow-sm"
                 >
                   BEST SELLER
                 </span>
               )}
 
               {selectedProduct.isPromo && (
-                <span className="absolute bottom-3 right-3 rounded-lg bg-rose-500 px-2.5 py-1 text-[10px] font-extrabold text-white">
+                <span className="absolute bottom-3 right-3 rounded-lg bg-rose-600 px-2.5 py-1 text-[10px] font-extrabold text-white shadow-sm">
                   PROMO
                 </span>
               )}
@@ -1818,12 +2315,14 @@ function StorePage() {
               <div>
                 <p
                   className="mb-1 text-xs font-bold uppercase tracking-wider"
-                  style={{ color: secondaryColor }}
+                  style={{ color: brandColor }}
                 >
                   {selectedProduct.category}
                 </p>
 
-                <h2 className={`font-display text-2xl font-extrabold ${t.title}`}>
+                <h2
+                  className={`font-display text-2xl font-extrabold ${t.title}`}
+                >
                   {selectedProduct.name}
                 </h2>
 
@@ -1856,13 +2355,15 @@ function StorePage() {
                           style={
                             isSelected
                               ? {
-                                  borderColor: secondaryColor,
-                                  boxShadow: `0 0 0 1px ${secondaryColor}`,
+                                  borderColor: brandColor,
+                                  boxShadow: `0 0 0 1px ${brandColor}`,
                                 }
                               : undefined
                           }
                           className={`flex items-center justify-between rounded-xl border p-3 text-left transition ${
-                            isSelected ? `border-2 ${t.title}` : t.optionIdle
+                            isSelected
+                              ? `store-modal-soft border-2 font-bold ${t.title}`
+                              : t.optionIdle
                           }`}
                         >
                           <span className="text-sm font-semibold">
@@ -1879,14 +2380,18 @@ function StorePage() {
               )}
 
               <div className="flex items-center gap-2">
-                <span className={`font-display tabular-nums text-2xl font-extrabold ${t.title}`}>
+                <span
+                  className={`font-display tabular-nums text-2xl font-extrabold ${t.title}`}
+                >
                   ₱{getProductPrice(selectedProduct, selectedSize)}
                 </span>
 
                 {!selectedProduct.size?.length &&
                   selectedProduct.originalPrice &&
                   selectedProduct.originalPrice > selectedProduct.price && (
-                    <span className={`tabular-nums text-sm line-through ${t.subtle}`}>
+                    <span
+                      className={`tabular-nums text-sm line-through ${t.subtle}`}
+                    >
                       ₱{selectedProduct.originalPrice}
                     </span>
                   )}
@@ -1905,7 +2410,7 @@ function StorePage() {
                 </div>
 
                 <div
-                  className={`flex items-center gap-3 rounded-xl border p-1.5 ${t.surfaceSoft}`}
+                  className={`store-modal-soft flex items-center gap-3 rounded-xl border p-1.5 ${t.surfaceSoft}`}
                 >
                   <button
                     type="button"
@@ -1913,7 +2418,7 @@ function StorePage() {
                       setSelectedQuantity((prev) => Math.max(1, prev - 1))
                     }
                     disabled={selectedQuantity <= 1}
-                    className={`h-8 w-8 rounded-lg border font-bold transition disabled:opacity-35 ${t.glassBtn}`}
+                    className={`h-8 w-8 rounded-lg border font-bold transition disabled:opacity-40 ${t.glassBtn}`}
                   >
                     −
                   </button>
@@ -1935,7 +2440,7 @@ function StorePage() {
                       selectedQuantity >= getAvailableStock(selectedProduct)
                     }
                     style={{ backgroundColor: brandColor }}
-                    className="h-8 w-8 rounded-lg font-bold text-white shadow-sm disabled:opacity-35"
+                    className="h-8 w-8 rounded-lg font-bold text-white shadow-sm disabled:opacity-40"
                   >
                     +
                   </button>
@@ -1951,7 +2456,7 @@ function StorePage() {
                   getAvailableStock(selectedProduct) < selectedQuantity
                 }
                 style={{ backgroundColor: brandColor }}
-                className="flex w-full items-center justify-between rounded-2xl border border-white/15 px-5 py-3.5 text-sm font-bold text-white shadow-lg transition hover:brightness-110 disabled:opacity-40"
+                className="flex w-full items-center justify-between rounded-2xl border border-white/20 px-5 py-3.5 text-sm font-bold text-white shadow-lg transition hover:brightness-110 disabled:opacity-45"
               >
                 <span>🛒 Add to Cart</span>
                 <span className="font-display tabular-nums">
@@ -1965,10 +2470,7 @@ function StorePage() {
         </div>
       )}
 
-      {/* ============================================
-          MULTI-STEP CHECKOUT MODAL
-      ============================================ */}
-
+      {/* MULTI-STEP CHECKOUT MODAL */}
       {isCartOpen && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-md sm:items-center sm:p-4"
@@ -1979,9 +2481,8 @@ function StorePage() {
             aria-modal="true"
             aria-label="Checkout"
             onClick={(e) => e.stopPropagation()}
-            className={`flex max-h-[95vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border shadow-2xl backdrop-blur-xl sm:rounded-3xl ${t.modal}`}
+            className={`store-modal-surface flex max-h-[95vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border shadow-2xl backdrop-blur-xl sm:rounded-3xl ${t.modal}`}
           >
-            {/* HEADER */}
             <div className={`border-b px-5 py-4 ${t.divider}`}>
               <div className="flex items-center justify-between">
                 <div>
@@ -1991,7 +2492,9 @@ function StorePage() {
                     {store.name}
                   </p>
 
-                  <h2 className={`font-display text-xl font-extrabold ${t.title}`}>
+                  <h2
+                    className={`font-display text-xl font-extrabold ${t.title}`}
+                  >
                     {checkoutStep === 1 && "Your Cart"}
                     {checkoutStep === 2 && "Customer Details"}
                     {checkoutStep === 3 && "Delivery Method"}
@@ -2003,6 +2506,7 @@ function StorePage() {
                 <button
                   type="button"
                   onClick={closeCheckout}
+                  aria-label="Close checkout"
                   className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${t.glassBtn}`}
                 >
                   ✕
@@ -2040,7 +2544,6 @@ function StorePage() {
               </div>
             </div>
 
-            {/* BODY */}
             <div className="flex-1 overflow-y-auto p-5">
               {checkoutStep === 1 && (
                 <div className="space-y-4">
@@ -2072,7 +2575,7 @@ function StorePage() {
                         return (
                           <div
                             key={key}
-                            className={`rounded-2xl border p-3 ${t.surfaceSoft}`}
+                            className={`store-modal-soft rounded-2xl border p-3 ${t.surfaceSoft}`}
                           >
                             <div className="flex gap-3">
                               <div
@@ -2094,7 +2597,9 @@ function StorePage() {
                               </div>
 
                               <div className="min-w-0 flex-1">
-                                <p className={`font-display text-sm font-bold ${t.title}`}>
+                                <p
+                                  className={`font-display text-sm font-bold ${t.title}`}
+                                >
                                   {item.product.name}
                                 </p>
 
@@ -2110,7 +2615,9 @@ function StorePage() {
                                   ₱{price * item.quantity}
                                 </p>
 
-                                <p className={`tabular-nums text-[10px] ${t.subtle}`}>
+                                <p
+                                  className={`tabular-nums text-[10px] ${t.subtle}`}
+                                >
                                   ₱{price} each
                                 </p>
                               </div>
@@ -2148,7 +2655,7 @@ function StorePage() {
                                     }
                                   }}
                                   disabled={getAvailableStock(item.product) <= 0}
-                                  className={`h-7 w-7 rounded-lg border font-bold disabled:opacity-35 ${t.glassBtn}`}
+                                  className={`h-7 w-7 rounded-lg border font-bold disabled:opacity-40 ${t.glassBtn}`}
                                 >
                                   +
                                 </button>
@@ -2180,7 +2687,9 @@ function StorePage() {
                     <span className={`text-sm ${t.muted}`}>
                       Subtotal ({totalItems} items)
                     </span>
-                    <span className={`font-display tabular-nums font-extrabold ${t.title}`}>
+                    <span
+                      className={`font-display tabular-nums font-extrabold ${t.title}`}
+                    >
                       ₱{subtotal}
                     </span>
                   </div>
@@ -2225,7 +2734,7 @@ function StorePage() {
                   </div>
 
                   <div
-                    className={`rounded-xl border p-3 text-xs ${t.surfaceSoft} ${t.muted}`}
+                    className={`store-modal-soft rounded-xl border p-3 text-xs ${t.surfaceSoft} ${t.muted}`}
                   >
                     Your information will be included in the order message sent
                     to the store.
@@ -2254,12 +2763,12 @@ function StorePage() {
                           type="button"
                           onClick={() => setDeliveryMethod(method)}
                           style={
-                            isSelected
-                              ? { borderColor: secondaryColor }
-                              : undefined
+                            isSelected ? { borderColor: brandColor } : undefined
                           }
                           className={`flex w-full items-center justify-between rounded-xl border-2 p-4 text-left transition ${
-                            isSelected ? t.title : t.optionIdle
+                            isSelected
+                              ? `store-modal-soft ${t.title}`
+                              : t.optionIdle
                           }`}
                         >
                           <div>
@@ -2278,20 +2787,20 @@ function StorePage() {
                           <span
                             style={
                               isSelected
-                                ? { borderColor: secondaryColor }
+                                ? { borderColor: brandColor }
                                 : undefined
                             }
                             className={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${
                               isSelected
                                 ? ""
                                 : isDarkTheme
-                                  ? "border-white/30"
-                                  : "border-stone-300"
+                                  ? "border-white/35"
+                                  : "border-stone-400"
                             }`}
                           >
                             {isSelected && (
                               <span
-                                style={{ backgroundColor: secondaryColor }}
+                                style={{ backgroundColor: brandColor }}
                                 className="h-2.5 w-2.5 rounded-full"
                               />
                             )}
@@ -2317,10 +2826,12 @@ function StorePage() {
                   )}
 
                   <div
-                    className={`flex justify-between rounded-xl border p-3 text-sm ${t.surfaceSoft}`}
+                    className={`store-modal-soft flex justify-between rounded-xl border p-3 text-sm ${t.surfaceSoft}`}
                   >
                     <span className={t.muted}>Delivery Fee</span>
-                    <span className={`font-display tabular-nums font-bold ${t.title}`}>
+                    <span
+                      className={`font-display tabular-nums font-bold ${t.title}`}
+                    >
                       {deliveryMethod === "pickup"
                         ? "FREE"
                         : deliveryFee > 0
@@ -2352,12 +2863,12 @@ function StorePage() {
                           type="button"
                           onClick={() => setPaymentMethod(payment.method)}
                           style={
-                            isSelected
-                              ? { borderColor: secondaryColor }
-                              : undefined
+                            isSelected ? { borderColor: brandColor } : undefined
                           }
                           className={`flex w-full items-center justify-between rounded-xl border-2 p-4 transition ${
-                            isSelected ? t.title : t.optionIdle
+                            isSelected
+                              ? `store-modal-soft ${t.title}`
+                              : t.optionIdle
                           }`}
                         >
                           <span className="text-sm font-bold uppercase">
@@ -2367,20 +2878,20 @@ function StorePage() {
                           <span
                             style={
                               isSelected
-                                ? { borderColor: secondaryColor }
+                                ? { borderColor: brandColor }
                                 : undefined
                             }
                             className={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${
                               isSelected
                                 ? ""
                                 : isDarkTheme
-                                  ? "border-white/30"
-                                  : "border-stone-300"
+                                  ? "border-white/35"
+                                  : "border-stone-400"
                             }`}
                           >
                             {isSelected && (
                               <span
-                                style={{ backgroundColor: secondaryColor }}
+                                style={{ backgroundColor: brandColor }}
                                 className="h-2.5 w-2.5 rounded-full"
                               />
                             )}
@@ -2407,12 +2918,12 @@ function StorePage() {
 
                     return (
                       <div
-                        style={{ borderLeftColor: secondaryColor }}
-                        className={`space-y-3 rounded-2xl border border-l-4 p-4 backdrop-blur-md ${t.surfaceSoft}`}
+                        style={{ borderLeftColor: brandColor }}
+                        className={`store-modal-soft space-y-3 rounded-2xl border border-l-4 p-4 backdrop-blur-md ${t.surfaceSoft}`}
                       >
                         <p
                           className="text-sm font-bold"
-                          style={{ color: secondaryColor }}
+                          style={{ color: brandColor }}
                         >
                           Payment Instructions
                         </p>
@@ -2468,15 +2979,17 @@ function StorePage() {
                   <div className="py-2 text-center">
                     <div
                       style={{
-                        borderColor: secondaryColor,
-                        color: secondaryColor,
+                        borderColor: brandColor,
+                        color: brandColor,
                       }}
-                      className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border-2 text-2xl"
+                      className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border-2 text-2xl font-bold"
                     >
                       ✓
                     </div>
 
-                    <h3 className={`font-display mt-3 text-lg font-extrabold ${t.title}`}>
+                    <h3
+                      className={`font-display mt-3 text-lg font-extrabold ${t.title}`}
+                    >
                       Almost done!
                     </h3>
                     <p className={`mt-1 text-xs ${t.muted}`}>
@@ -2524,9 +3037,11 @@ function StorePage() {
                   </div>
 
                   <div
-                    className={`space-y-2 rounded-xl border p-4 ${t.surfaceSoft}`}
+                    className={`store-modal-soft space-y-2 rounded-xl border p-4 ${t.surfaceSoft}`}
                   >
-                    <h4 className={`font-display mb-2 text-sm font-bold ${t.title}`}>
+                    <h4
+                      className={`font-display mb-2 text-sm font-bold ${t.title}`}
+                    >
                       Customer Details
                     </h4>
 
@@ -2572,9 +3087,7 @@ function StorePage() {
                     {orderNote && (
                       <div className={`border-t pt-2 ${t.divider}`}>
                         <p className={`text-xs ${t.muted}`}>Order Note</p>
-                        <p className={`mt-1 text-xs ${t.title}`}>
-                          {orderNote}
-                        </p>
+                        <p className={`mt-1 text-xs ${t.title}`}>{orderNote}</p>
                       </div>
                     )}
                   </div>
@@ -2614,10 +3127,10 @@ function StorePage() {
               {sendError && (
                 <p
                   role="alert"
-                  className={`mt-4 rounded-xl border p-3 text-xs ${
+                  className={`mt-4 rounded-xl border p-3 text-xs font-medium ${
                     isDarkTheme
-                      ? "border-rose-400/30 bg-rose-500/15 text-rose-200"
-                      : "border-rose-200 bg-rose-50 text-rose-600"
+                      ? "border-rose-400/35 bg-rose-500/20 text-rose-100"
+                      : "border-rose-300 bg-rose-50 text-rose-700"
                   }`}
                 >
                   {sendError}
@@ -2625,14 +3138,17 @@ function StorePage() {
               )}
             </div>
 
-            {/* FOOTER */}
-            <div className={`border-t p-5 backdrop-blur-xl ${t.modalFooter}`}>
+            <div
+              className={`store-modal-footer border-t p-5 backdrop-blur-xl ${t.modalFooter}`}
+            >
               <div className="mb-3 flex items-center justify-between">
                 <span className={`text-xs ${t.muted}`}>
                   {totalItems} {totalItems === 1 ? "item" : "items"}
                 </span>
 
-                <span className={`font-display tabular-nums text-lg font-extrabold ${t.title}`}>
+                <span
+                  className={`font-display tabular-nums text-lg font-extrabold ${t.title}`}
+                >
                   ₱{grandTotal}
                 </span>
               </div>
@@ -2654,7 +3170,7 @@ function StorePage() {
                     onClick={nextCheckoutStep}
                     disabled={checkoutStep === 1 && cart.length === 0}
                     style={{ backgroundColor: brandColor }}
-                    className="flex-1 rounded-xl border border-white/15 py-3.5 text-sm font-bold text-white transition hover:brightness-110 disabled:opacity-40"
+                    className="flex-1 rounded-xl border border-white/20 py-3.5 text-sm font-bold text-white transition hover:brightness-110 disabled:opacity-45"
                   >
                     {checkoutStep === 1
                       ? "Continue to Details →"
@@ -2670,7 +3186,7 @@ function StorePage() {
                     onClick={handleSendOrder}
                     disabled={isSubmitting}
                     style={{ backgroundColor: brandColor }}
-                    className="flex-1 rounded-xl border border-white/15 py-3.5 text-sm font-bold text-white shadow-lg transition hover:brightness-110 disabled:opacity-50"
+                    className="flex-1 rounded-xl border border-white/20 py-3.5 text-sm font-bold text-white shadow-lg transition hover:brightness-110 disabled:opacity-50"
                   >
                     {isSubmitting ? "Saving Order..." : "Send Order"}
                   </button>
@@ -2700,43 +3216,69 @@ function StorePage() {
             aria-modal="true"
             aria-labelledby="order-success-title"
             onClick={(event) => event.stopPropagation()}
-            className="w-full max-w-md rounded-3xl border border-white/15 bg-stone-950 p-6 text-center text-white shadow-2xl"
+            className={`store-modal-surface w-full max-w-md rounded-3xl border p-6 text-center shadow-2xl ${t.modal}`}
           >
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-emerald-400/30 bg-emerald-500/15 text-3xl text-emerald-300">
+            <div
+              className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full border text-3xl ${
+                isDarkTheme
+                  ? "border-emerald-400/35 bg-emerald-500/20 text-emerald-200"
+                  : "border-emerald-300 bg-emerald-50 text-emerald-700"
+              }`}
+            >
               ✓
             </div>
 
             <h2
               id="order-success-title"
-              className="font-display mt-4 text-xl font-extrabold"
+              className={`font-display mt-4 text-xl font-extrabold ${t.title}`}
             >
               {orderConfirmation.paymentError
                 ? "Order saved — payment pending"
                 : "Order placed successfully!"}
             </h2>
 
-            <p className="mt-2 text-sm text-white/65">
+            <p className={`mt-2 text-sm ${t.muted}`}>
               {orderConfirmation.paymentError
                 ? "Your order is saved, but GCash checkout could not be started. You can retry your payment below."
                 : "Your order has been saved. Keep your tracking link so you can check its status and payment updates."}
             </p>
 
-            <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.06] p-4">
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-white/45">
+            <div
+              className={`store-modal-soft mt-5 rounded-2xl border p-4 ${t.surfaceSoft}`}
+            >
+              <p
+                className={`text-[10px] font-semibold uppercase tracking-widest ${t.subtle}`}
+              >
                 Order Number
               </p>
-              <p className="font-display tabular-nums mt-1 text-2xl font-extrabold">
+              <p
+                className={`font-display tabular-nums mt-1 text-2xl font-extrabold ${t.title}`}
+              >
                 #{orderConfirmation.orderNumber}
               </p>
             </div>
 
             {orderConfirmation.paymentError && (
-              <div className="mt-4 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-left">
-                <p className="text-xs font-semibold text-amber-300">
+              <div
+                className={`mt-4 rounded-xl border p-3 text-left ${
+                  isDarkTheme
+                    ? "border-amber-400/35 bg-amber-500/15"
+                    : "border-amber-300 bg-amber-50"
+                }`}
+              >
+                <p
+                  className={`text-xs font-semibold ${
+                    isDarkTheme ? "text-amber-200" : "text-amber-800"
+                  }`}
+                >
                   GCash Payment Not Started
                 </p>
 
-                <p className="mt-1 text-xs text-amber-100/80">
+                <p
+                  className={`mt-1 text-xs ${
+                    isDarkTheme ? "text-amber-100/90" : "text-amber-900/80"
+                  }`}
+                >
                   {orderConfirmation.paymentError}
                 </p>
 
@@ -2746,7 +3288,9 @@ function StorePage() {
                   disabled={isSubmitting}
                   className="mt-3 w-full rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-bold text-stone-950 transition hover:bg-amber-400 disabled:opacity-50"
                 >
-                  {isSubmitting ? "Starting Checkout..." : "Retry GCash Payment"}
+                  {isSubmitting
+                    ? "Starting Checkout..."
+                    : "Retry GCash Payment"}
                 </button>
               </div>
             )}
@@ -2773,7 +3317,7 @@ function StorePage() {
                   );
                 }
               }}
-              className="mt-2 w-full rounded-xl border border-white/15 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/15"
+              className={`mt-2 w-full rounded-xl border px-5 py-3 text-sm font-semibold transition ${t.glassBtn}`}
             >
               {copiedTrackingLink
                 ? "✓ Tracking Link Copied"
@@ -2783,7 +3327,7 @@ function StorePage() {
             <button
               type="button"
               onClick={() => setOrderConfirmation(null)}
-              className="mt-4 text-xs font-semibold text-white/55 underline underline-offset-4 hover:text-white"
+              className={`mt-4 text-xs font-semibold underline underline-offset-4 transition ${t.muted} hover:opacity-80`}
             >
               Continue browsing
             </button>

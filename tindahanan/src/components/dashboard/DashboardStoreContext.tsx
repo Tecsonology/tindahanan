@@ -11,7 +11,7 @@ import {
 } from "react";
 
 import { supabase } from "../../lib/supabase";
-import type { StoreIndustry, StorePlan } from "../../types";
+import type { StoreIndustry, StorePlan, StorefrontTemplate } from "../../types";
 
 // ============================================
 // TYPES
@@ -23,6 +23,7 @@ export interface DashboardStore {
   name: string;
   slug: string;
   industry: StoreIndustry;
+  storefront_template?: StorefrontTemplate | null;
   logo: string | null;
   tagline: string | null;
   status: string;
@@ -319,7 +320,7 @@ export function DashboardStoreProvider({
       } = await supabase
         .from("stores")
         .select(
-          "id, owner_id, name, slug, industry, logo, tagline, status, plan"
+          "id, owner_id, name, slug, industry, logo, tagline, status, plan, storefront_template"
         )
         .eq("owner_id", user.id);
 
@@ -367,7 +368,7 @@ export function DashboardStoreProvider({
         } = await supabase
           .from("stores")
           .select(
-            "id, owner_id, name, slug, industry, logo, tagline, status, plan"
+            "id, owner_id, name, slug, industry, logo, tagline, status, plan, storefront_template"
           )
           .in("id", memberStoreIds);
 

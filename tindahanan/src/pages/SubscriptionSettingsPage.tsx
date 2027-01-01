@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useDashboardStore } from "../components/dashboard/DashboardStoreContext";
 import { supabase } from "../lib/supabase";
@@ -13,6 +14,9 @@ import {
   Zap,
   AlertCircle,
   X,
+  Clock,
+  MessageSquare,
+  Ban,
 } from "lucide-react";
 
 import type { StorePlan } from "../types";
@@ -25,6 +29,18 @@ interface PlanDefinition {
   storeLimit: number;
   features: string[];
   icon: typeof Crown;
+}
+
+interface SubscriptionRequest {
+  id: string;
+  current_plan: StorePlan;
+  requested_plan: StorePlan;
+  billing_cycle: "monthly" | "yearly";
+  request_message: string | null;
+  status: "pending" | "approved" | "rejected" | "cancelled";
+  admin_response: string | null;
+  created_at: string;
+  reviewed_at: string | null;
 }
 
 const plans: PlanDefinition[] = [
@@ -88,6 +104,22 @@ const formatDate = (date: string | null | undefined) => {
   });
 };
 
+const formatDateTime = (date: string) =>
+  new Date(date).toLocaleString("en-PH", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
+const getPlanName = (id: StorePlan) =>
+  plans.find((plan) => plan.id === id)?.name ?? id;
+
+const statusStyles: Record<SubscriptionRequest["status"], string> = {
+  pending: "bg-amber-50 text-amber-700 border-amber-200",
+  approved: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  rejected: "bg-rose-50 text-rose-700 border-rose-200",
+  cancelled: "bg-zinc-100 text-zinc-600 border-zinc-200",
+};
+
 function SubscriptionSettingsPage() {
   const storeContext = useDashboardStore() as ReturnType<
     typeof useDashboardStore
@@ -134,14 +166,52 @@ function SubscriptionSettingsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [selectedPlanForModal, setSelectedPlanForModal] =
     useState<PlanDefinition | null>(null);
-  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">(
-    "monthly"
-  );
-  const [switchingPlan, setSwitchingPlan] = useState(false);
+
+  const [billingCycle, setBillingCycle] = useState<
+    "monthly" | "yearly"
+  >("monthly");
+
+  const [requestMessage, setRequestMessage] = useState("");
+  const [submittingRequest, setSubmittingRequest] = useState(false);
+  const [cancellingRequestId, setCancellingRequestId] =
+    useState<string | null>(null);
+
+  const [requests, setRequests] = useState<SubscriptionRequest[]>([]);
+  const [requestsLoading, setRequestsLoading] = useState(true);
+
   const [planFeedback, setPlanFeedback] = useState<{
     type: "success" | "error";
     message: string;
   } | null>(null);
+
+  const pendingRequest = requests.find(
+    (request) => request.status === "pending"
+  );
+
+  const loadRequests = useCallback(async () => {
+    setRequestsLoading(true);
+
+    try {
+      const { data, error } = await supabase
+        .from("subscription_change_requests")
+        .select(
+          "id, current_plan, requested_plan, billing_cycle, request_message, status, admin_response, created_at, reviewed_at"
+        )
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      setRequests((data ?? []) as SubscriptionRequest[]);
+    } catch (error) {
+      console.error("Unable to load subscription requests:", error);
+      setPlanFeedback({
+        type: "error",
+        message: "Unable to load your subscription request history.",
+      });
+    } finally {
+      setRequestsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (
@@ -152,98 +222,144 @@ function SubscriptionSettingsPage() {
     }
   }, [accountSubscription?.billing_cycle]);
 
+  useEffect(() => {
+    void loadRequests();
+  }, [loadRequests]);
+
   const handleRefresh = async () => {
     setRefreshing(true);
     setPlanFeedback(null);
+
     try {
       await refreshSubscription();
       await storeContext.refreshStores?.();
+      await loadRequests();
     } finally {
       setRefreshing(false);
     }
   };
 
-  
-const handleConfirmPlanChange = async () => {
-  if (!selectedPlanForModal || switchingPlan) return;
-
-  setSwitchingPlan(true);
-  setPlanFeedback(null);
-
-  try {
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser();
-
-    if (userError || !user) {
-      throw new Error("You must be signed in to update your subscription.");
+  const handleSubmitRequest = async () => {
+    if (!selectedPlanForModal || submittingRequest || pendingRequest) {
+      return;
     }
 
-    const now = new Date();
-    const isFreePlan = selectedPlanForModal.id === "free";
+    if (selectedPlanForModal.id === currentPlan) {
+      setSelectedPlanForModal(null);
+      return;
+    }
 
-    const expiresAt = isFreePlan
-      ? null
-      : new Date(
-          now.getTime() +
-            (billingCycle === "yearly" ? 365 : 30) *
-              24 *
-              60 *
-              60 *
-              1000
-        ).toISOString();
+    setSubmittingRequest(true);
+    setPlanFeedback(null);
 
-    const payload = {
-      owner_id: user.id,
-      plan: selectedPlanForModal.id,
-      status: "active" as const,
-      price: isFreePlan
-        ? 0
-        : selectedPlanForModal.id === "starter"
-          ? billingCycle === "yearly" ? 499 * 12 : 499
-          : billingCycle === "yearly" ? 1299 * 12 : 1299,
-      billing_cycle: billingCycle,
-      started_at: now.toISOString(),
-      expires_at: expiresAt,
-      updated_at: now.toISOString(),
-    };
+    try {
+      // Resolve the signed-in user first. The subscription request table's
+      // INSERT RLS policy requires owner_id to match auth.uid().
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
 
-    const { error: upsertError } = await supabase
-      .from("account_subscriptions")
-      .upsert(payload, {
-        onConflict: "owner_id",
+      if (authError) throw authError;
+
+      if (!user) {
+        throw new Error("Your session has expired. Please sign in again.");
+      }
+
+      const { error } = await supabase
+        .from("subscription_change_requests")
+        .insert({
+          owner_id: user.id,
+          current_plan: currentPlan,
+          requested_plan: selectedPlanForModal.id,
+          billing_cycle:
+            selectedPlanForModal.id === "free"
+              ? "monthly"
+              : billingCycle,
+          request_message: requestMessage.trim() || null,
+          status: "pending",
+        });
+
+      if (error) {
+        if (error.code === "23505") {
+          throw new Error(
+            "You already have a pending subscription request. Please wait for its review."
+          );
+        }
+
+        throw error;
+      }
+
+      await loadRequests();
+
+      setPlanFeedback({
+        type: "success",
+        message: `Your request to switch to the ${selectedPlanForModal.name} plan has been submitted. It is now awaiting administrator review.`,
       });
 
-    if (upsertError) {
-      throw upsertError;
+      setSelectedPlanForModal(null);
+      setRequestMessage("");
+    } catch (error) {
+      console.error("Subscription request error:", error);
+
+      const errorMessage =
+        error && typeof error === "object" && "message" in error
+          ? String((error as { message: unknown }).message)
+          : error instanceof Error
+            ? error.message
+            : "Unknown error occurred.";
+
+      setPlanFeedback({
+        type: "error",
+        message: `Unable to submit your subscription request: ${errorMessage}`,
+      });
+    } finally {
+      setSubmittingRequest(false);
     }
+  };
 
-    // Refresh account subscription and store information.
-    await refreshSubscription();
-    await storeContext.refreshStores?.();
+  const handleCancelRequest = async (requestId: string) => {
+    if (cancellingRequestId) return;
 
-    setPlanFeedback({
-      type: "success",
-      message: `Your subscription has been updated to ${selectedPlanForModal.name}. You now have ${selectedPlanForModal.storeLimit} storefront slot${selectedPlanForModal.storeLimit === 1 ? "" : "s"}.`,
-    });
+    const confirmed = window.confirm(
+      "Are you sure you want to cancel this pending subscription request?"
+    );
 
-    setSelectedPlanForModal(null);
-  } catch (err) {
-    console.error("Subscription update error:", err);
+    if (!confirmed) return;
 
-    setPlanFeedback({
-      type: "error",
-      message:
-        err instanceof Error
-          ? err.message
-          : "Unable to update subscription right now.",
-    });
-  } finally {
-    setSwitchingPlan(false);
-  }
-};
+    setCancellingRequestId(requestId);
+    setPlanFeedback(null);
 
+    try {
+      const { error } = await supabase.rpc(
+        "cancel_subscription_change_request",
+        {
+          p_request_id: requestId,
+        }
+      );
+
+      if (error) throw error;
+
+      await loadRequests();
+
+      setPlanFeedback({
+        type: "success",
+        message: "Your subscription change request has been cancelled.",
+      });
+    } catch (error) {
+      console.error("Request cancellation error:", error);
+
+      setPlanFeedback({
+        type: "error",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Unable to cancel the request.",
+      });
+    } finally {
+      setCancellingRequestId(null);
+    }
+  };
 
   if (subscriptionLoading || loading) {
     return (
@@ -286,12 +402,15 @@ const handleConfirmPlanChange = async () => {
           onClick={() => void handleRefresh()}
           className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-60"
         >
-          <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} />
+          <RefreshCw
+            size={15}
+            className={refreshing ? "animate-spin" : ""}
+          />
           Refresh
         </button>
       </div>
 
-      {/* FEEDBACK BANNER */}
+      {/* FEEDBACK */}
       {planFeedback && (
         <div
           role="status"
@@ -303,7 +422,10 @@ const handleConfirmPlanChange = async () => {
         >
           <div className="flex items-start gap-2.5">
             {planFeedback.type === "success" ? (
-              <Check size={18} className="mt-0.5 shrink-0 text-emerald-600" />
+              <Check
+                size={18}
+                className="mt-0.5 shrink-0 text-emerald-600"
+              />
             ) : (
               <AlertCircle
                 size={18}
@@ -312,6 +434,7 @@ const handleConfirmPlanChange = async () => {
             )}
             <p className="font-medium">{planFeedback.message}</p>
           </div>
+
           <button
             type="button"
             onClick={() => setPlanFeedback(null)}
@@ -319,6 +442,39 @@ const handleConfirmPlanChange = async () => {
             aria-label="Dismiss message"
           >
             <X size={16} />
+          </button>
+        </div>
+      )}
+
+      {/* PENDING REQUEST NOTICE */}
+      {pendingRequest && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <Clock className="mt-0.5 shrink-0 text-amber-600" size={21} />
+            <div>
+              <h3 className="text-sm font-bold text-amber-950">
+                Subscription request awaiting review
+              </h3>
+              <p className="mt-1 text-sm text-amber-800">
+                Your request to change from{" "}
+                <strong>{getPlanName(pendingRequest.current_plan)}</strong> to{" "}
+                <strong>{getPlanName(pendingRequest.requested_plan)}</strong>{" "}
+                has been submitted. You cannot submit another request until
+                this one is reviewed or cancelled.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              document
+                .getElementById("subscription-requests")
+                ?.scrollIntoView({ behavior: "smooth" })
+            }
+            className="shrink-0 rounded-xl bg-amber-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-amber-800"
+          >
+            View request
           </button>
         </div>
       )}
@@ -338,8 +494,7 @@ const handleConfirmPlanChange = async () => {
               <p className="mt-0.5 text-xs leading-relaxed text-amber-800 sm:text-sm">
                 You currently have {excessStoreCount} extra storefront
                 {excessStoreCount === 1 ? "" : "s"} beyond your{" "}
-                {currentPlanDetails.name} plan allowance. Upgrade your plan or
-                manage your stores to stay within your limit.
+                {currentPlanDetails.name} plan allowance.
               </p>
             </div>
           </div>
@@ -381,7 +536,6 @@ const handleConfirmPlanChange = async () => {
         </div>
 
         <div className="grid gap-6 p-6 md:grid-cols-2">
-          {/* PLAN INFORMATION */}
           <div>
             <div className="flex items-center gap-3">
               <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
@@ -393,14 +547,16 @@ const handleConfirmPlanChange = async () => {
                   {currentPlanDetails.name} Membership
                 </p>
                 <p className="text-xs text-orange-100">
-                  Your account&apos;s current plan
+                  Your account's current plan
                 </p>
               </div>
             </div>
 
             <div className="mt-6 space-y-4">
               <div className="flex items-center justify-between border-b border-white/15 pb-3">
-                <span className="text-sm text-orange-100">Billing cycle</span>
+                <span className="text-sm text-orange-100">
+                  Billing cycle
+                </span>
                 <span className="text-sm font-semibold capitalize">
                   {accountSubscription?.billing_cycle ?? "Not set"}
                 </span>
@@ -416,7 +572,9 @@ const handleConfirmPlanChange = async () => {
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-sm text-orange-100">Expiration date</span>
+                <span className="text-sm text-orange-100">
+                  Expiration date
+                </span>
                 <span className="text-sm font-semibold">
                   {accountSubscription?.expires_at
                     ? formatDate(accountSubscription.expires_at)
@@ -432,7 +590,7 @@ const handleConfirmPlanChange = async () => {
               <div>
                 <p className="text-sm font-semibold">Store usage</p>
                 <p className="mt-1 text-xs text-zinc-500">
-                  Your account&apos;s storefront allowance
+                  Your account's storefront allowance
                 </p>
               </div>
 
@@ -464,7 +622,13 @@ const handleConfirmPlanChange = async () => {
             </div>
 
             <div className="mt-3 flex justify-between text-xs">
-              <span className={isOverLimit ? "font-semibold text-rose-600" : "text-zinc-500"}>
+              <span
+                className={
+                  isOverLimit
+                    ? "font-semibold text-rose-600"
+                    : "text-zinc-500"
+                }
+              >
                 {isOverLimit
                   ? `${excessStoreCount} over limit`
                   : `${remainingStoreSlots} slot(s) remaining`}
@@ -488,13 +652,16 @@ const handleConfirmPlanChange = async () => {
                     View all
                   </Link>
                 </div>
+
                 <div className="flex flex-wrap gap-1.5">
                   {ownedStores.slice(0, 6).map((store) => (
                     <Link
                       key={store.id}
                       to="/dashboard/store/settings"
                       onClick={() => {
-                        if (typeof storeContext.setSelectedStore === "function") {
+                        if (
+                          typeof storeContext.setSelectedStore === "function"
+                        ) {
                           storeContext.setSelectedStore(store);
                         } else if (
                           typeof storeContext.selectStore === "function"
@@ -527,30 +694,34 @@ const handleConfirmPlanChange = async () => {
             </h2>
 
             <p className="mt-1 text-sm text-zinc-500">
-              Find the right plan for your growing business.
+              Submit a request to change your account's subscription.
+              Changes require administrator approval.
             </p>
           </div>
 
           <div className="inline-flex rounded-xl border border-zinc-200 bg-white p-1">
             <button
               type="button"
+              disabled={!!pendingRequest}
               onClick={() => setBillingCycle("monthly")}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 billingCycle === "monthly"
                   ? "bg-zinc-900 text-white"
                   : "text-zinc-600 hover:text-zinc-900"
-              }`}
+              } disabled:opacity-50`}
             >
               Monthly
             </button>
+
             <button
               type="button"
+              disabled={!!pendingRequest}
               onClick={() => setBillingCycle("yearly")}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 billingCycle === "yearly"
                   ? "bg-zinc-900 text-white"
                   : "text-zinc-600 hover:text-zinc-900"
-              }`}
+              } disabled:opacity-50`}
             >
               Yearly
             </button>
@@ -598,10 +769,10 @@ const handleConfirmPlanChange = async () => {
                     <p className="text-xs text-zinc-500">
                       {plan.storeLimit === 1
                         ? "Storefront"
-                        : "Storefronts"}{" "}
-                      included
+                        : "Storefronts"} included
                     </p>
                   </div>
+
                   <span className="rounded-lg bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-700">
                     {plan.priceLabel}
                   </span>
@@ -609,31 +780,41 @@ const handleConfirmPlanChange = async () => {
 
                 <div className="flex-1 space-y-3 py-5">
                   {plan.features.map((feature) => (
-                    <div key={feature} className="flex items-start gap-2.5">
+                    <div
+                      key={feature}
+                      className="flex items-start gap-2.5"
+                    >
                       <Check
                         size={16}
                         className="mt-0.5 shrink-0 text-green-600"
                       />
-                      <span className="text-sm text-zinc-600">{feature}</span>
+                      <span className="text-sm text-zinc-600">
+                        {feature}
+                      </span>
                     </div>
                   ))}
                 </div>
 
                 {!isCurrent && wouldExceedLimit && (
                   <p className="mb-2 text-xs font-medium text-amber-700">
-                    You have {ownedStoreCount} stores (exceeds {plan.storeLimit}
-                    ).
+                    You have {ownedStoreCount} stores (exceeds{" "}
+                    {plan.storeLimit}).
                   </p>
                 )}
 
                 <button
                   type="button"
-                  disabled={isCurrent}
-                  onClick={() => setSelectedPlanForModal(plan)}
+                  disabled={isCurrent || !!pendingRequest}
+                  onClick={() => {
+                    setRequestMessage("");
+                    setSelectedPlanForModal(plan);
+                  }}
                   className={`mt-2 flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition ${
                     isCurrent
                       ? "cursor-default bg-orange-50 text-orange-600"
-                      : "bg-zinc-900 text-white hover:bg-zinc-800"
+                      : pendingRequest
+                        ? "cursor-not-allowed bg-zinc-100 text-zinc-400"
+                        : "bg-zinc-900 text-white hover:bg-zinc-800"
                   }`}
                 >
                   {isCurrent ? (
@@ -641,12 +822,17 @@ const handleConfirmPlanChange = async () => {
                       <Check size={16} />
                       Current Plan
                     </>
+                  ) : pendingRequest ? (
+                    <>
+                      <Clock size={16} />
+                      Request Pending
+                    </>
                   ) : (
                     <>
                       <Sparkles size={16} />
                       {plan.storeLimit > currentPlanDetails.storeLimit
-                        ? `Upgrade to ${plan.name}`
-                        : `Switch to ${plan.name}`}
+                        ? `Request ${plan.name} Upgrade`
+                        : `Request ${plan.name} Plan`}
                     </>
                   )}
                 </button>
@@ -654,6 +840,148 @@ const handleConfirmPlanChange = async () => {
             );
           })}
         </div>
+      </section>
+
+      {/* SUBSCRIPTION REQUEST HISTORY */}
+      <section
+        id="subscription-requests"
+        className="scroll-mt-6 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6"
+      >
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <div className="flex items-center gap-2 text-orange-600">
+              <MessageSquare size={17} />
+              <span className="text-xs font-bold uppercase tracking-wider">
+                Account activity
+              </span>
+            </div>
+
+            <h2 className="mt-1 text-lg font-bold text-zinc-900">
+              Subscription requests
+            </h2>
+
+            <p className="mt-1 text-sm text-zinc-500">
+              Track the status of your submitted plan-change requests.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void loadRequests()}
+            disabled={requestsLoading}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+          >
+            <RefreshCw
+              size={14}
+              className={requestsLoading ? "animate-spin" : ""}
+            />
+            Refresh requests
+          </button>
+        </div>
+
+        {requestsLoading ? (
+          <div className="py-10 text-center text-sm text-zinc-500">
+            <RefreshCw
+              size={20}
+              className="mx-auto mb-2 animate-spin text-orange-500"
+            />
+            Loading request history...
+          </div>
+        ) : requests.length === 0 ? (
+          <div className="mt-5 rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-10 text-center">
+            <MessageSquare
+              size={25}
+              className="mx-auto text-zinc-300"
+            />
+            <p className="mt-2 text-sm font-semibold text-zinc-700">
+              No subscription requests yet
+            </p>
+            <p className="mt-1 text-xs text-zinc-500">
+              Your plan-change requests will appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-5 space-y-3">
+            {requests.map((request) => (
+              <div
+                key={request.id}
+                className="rounded-xl border border-zinc-200 p-4"
+              >
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-bold text-zinc-900">
+                        {getPlanName(request.current_plan)}{" "}
+                        <span className="text-zinc-400">→</span>{" "}
+                        {getPlanName(request.requested_plan)}
+                      </h3>
+
+                      <span
+                        className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${statusStyles[request.status]}`}
+                      >
+                        {request.status}
+                      </span>
+                    </div>
+
+                    <p className="mt-1 text-xs text-zinc-500">
+                      Submitted {formatDateTime(request.created_at)}
+                    </p>
+
+                    <p className="mt-1 text-xs text-zinc-500">
+                      Requested billing: {request.billing_cycle}
+                    </p>
+                  </div>
+
+                  {request.status === "pending" && (
+                    <button
+                      type="button"
+                      disabled={cancellingRequestId === request.id}
+                      onClick={() =>
+                        void handleCancelRequest(request.id)
+                      }
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                    >
+                      {cancellingRequestId === request.id ? (
+                        <RefreshCw size={13} className="animate-spin" />
+                      ) : (
+                        <Ban size={13} />
+                      )}
+                      Cancel request
+                    </button>
+                  )}
+                </div>
+
+                {request.request_message && (
+                  <div className="mt-3 rounded-lg bg-zinc-50 p-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-400">
+                      Your message
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-zinc-600">
+                      {request.request_message}
+                    </p>
+                  </div>
+                )}
+
+                {request.admin_response && (
+                  <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50 p-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-blue-600">
+                      Administrator response
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-blue-900">
+                      {request.admin_response}
+                    </p>
+                  </div>
+                )}
+
+                {request.reviewed_at && (
+                  <p className="mt-3 text-[11px] text-zinc-400">
+                    Reviewed {formatDateTime(request.reviewed_at)}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* BILLING NOTICE */}
@@ -668,24 +996,27 @@ const handleConfirmPlanChange = async () => {
           </h3>
 
           <p className="mt-1 text-sm leading-relaxed text-blue-800/80">
-            Automated card/GCash checkout, invoices, and renewals will connect
-            once MineYu&apos;s payment integration is live. Plan changes above
-            update your account subscription record directly.
+            Plan changes require administrator approval. Automated
+            card/GCash checkout, invoices, and renewals will be connected
+            when MineYu's billing integration is ready. Submitting a
+            request does not charge your account or immediately change
+            your current plan.
           </p>
         </div>
       </section>
 
-      {/* PLAN CHANGE CONFIRMATION MODAL */}
+      {/* REQUEST CONFIRMATION MODAL */}
       {selectedPlanForModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-3xl border border-zinc-200 bg-white p-6 shadow-2xl">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border border-zinc-200 bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-50 text-orange-600">
                 <Crown size={22} />
               </div>
+
               <button
                 type="button"
-                disabled={switchingPlan}
+                disabled={submittingRequest}
                 onClick={() => setSelectedPlanForModal(null)}
                 className="rounded-xl p-2 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50"
                 aria-label="Close modal"
@@ -695,51 +1026,109 @@ const handleConfirmPlanChange = async () => {
             </div>
 
             <h3 className="mt-4 text-lg font-bold text-zinc-900">
-              Switch to {selectedPlanForModal.name} Plan?
+              Request {selectedPlanForModal.name} Plan?
             </h3>
-            <p className="mt-1.5 text-sm text-zinc-500">
-              This updates your account allowance to{" "}
-              <span className="font-semibold text-zinc-900">
-                {selectedPlanForModal.storeLimit} storefront
-                {selectedPlanForModal.storeLimit === 1 ? "" : "s"}
-              </span>{" "}
-              on a{" "}
-              <span className="font-semibold capitalize text-zinc-900">
-                {selectedPlanForModal.id === "free" ? "no-billing" : billingCycle}
-              </span>{" "}
-              schedule.
+
+            <p className="mt-1.5 text-sm leading-relaxed text-zinc-500">
+              You're requesting a change from{" "}
+              <strong className="text-zinc-900">
+                {currentPlanDetails.name}
+              </strong>{" "}
+              to{" "}
+              <strong className="text-zinc-900">
+                {selectedPlanForModal.name}
+              </strong>
+              .
             </p>
+
+            <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+              <div className="flex justify-between text-xs">
+                <span className="text-zinc-500">New storefront limit</span>
+                <strong className="text-zinc-900">
+                  {selectedPlanForModal.storeLimit} storefront(s)
+                </strong>
+              </div>
+
+              <div className="mt-3 flex justify-between text-xs">
+                <span className="text-zinc-500">Requested billing</span>
+                <strong className="capitalize text-zinc-900">
+                  {selectedPlanForModal.id === "free"
+                    ? "No billing"
+                    : billingCycle}
+                </strong>
+              </div>
+
+              <div className="mt-3 flex justify-between text-xs">
+                <span className="text-zinc-500">Plan price</span>
+                <strong className="text-zinc-900">
+                  {selectedPlanForModal.priceLabel}
+                </strong>
+              </div>
+            </div>
 
             {ownedStoreCount > selectedPlanForModal.storeLimit && (
               <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800">
-                Warning: You currently own {ownedStoreCount} storefronts, which
-                is more than the {selectedPlanForModal.storeLimit} slot(s)
-                included in {selectedPlanForModal.name}.
+                Warning: You currently own {ownedStoreCount} storefronts,
+                which is more than the{" "}
+                {selectedPlanForModal.storeLimit} slots included in{" "}
+                {selectedPlanForModal.name}.
               </div>
             )}
+
+            <div className="mt-4">
+              <label
+                htmlFor="request-message"
+                className="mb-2 block text-xs font-semibold text-zinc-700"
+              >
+                Message to administrator (optional)
+              </label>
+
+              <textarea
+                id="request-message"
+                value={requestMessage}
+                onChange={(event) =>
+                  setRequestMessage(event.target.value)
+                }
+                maxLength={1000}
+                rows={3}
+                placeholder="Tell us why you want to change your plan..."
+                className="w-full resize-none rounded-xl border border-zinc-200 px-3 py-2.5 text-sm text-zinc-800 outline-none transition placeholder:text-zinc-400 focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+              />
+
+              <p className="mt-1 text-right text-[10px] text-zinc-400">
+                {requestMessage.length}/1000
+              </p>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs leading-relaxed text-blue-800">
+              Your request will be reviewed by a MineYu administrator.
+              Your current subscription will remain unchanged until
+              approval.
+            </div>
 
             <div className="mt-6 grid grid-cols-2 gap-3">
               <button
                 type="button"
-                disabled={switchingPlan}
+                disabled={submittingRequest}
                 onClick={() => setSelectedPlanForModal(null)}
                 className="rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-50"
               >
-                Cancel
+                Go Back
               </button>
+
               <button
                 type="button"
-                disabled={switchingPlan}
-                onClick={() => void handleConfirmPlanChange()}
+                disabled={submittingRequest}
+                onClick={() => void handleSubmitRequest()}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-600 disabled:opacity-60"
               >
-                {switchingPlan ? (
+                {submittingRequest ? (
                   <>
                     <RefreshCw size={15} className="animate-spin" />
-                    Updating...
+                    Submitting...
                   </>
                 ) : (
-                  "Confirm Plan"
+                  "Submit Request"
                 )}
               </button>
             </div>

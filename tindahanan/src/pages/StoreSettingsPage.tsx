@@ -15,6 +15,8 @@ import {
   User,
   Image as ImageIcon,
   Check,
+  Sparkles,
+  RefreshCw,
 } from "lucide-react";
 
 import { supabase } from "../lib/supabase";
@@ -28,6 +30,7 @@ import {
   type DeliveryMethod,
   type OrderChannel,
   type StoreStatus,
+  type StorefrontTemplate,
 } from "../types";
 
 const DELIVERY_OPTIONS: { value: DeliveryMethod; label: string }[] = [
@@ -248,6 +251,367 @@ function SectionHeader({
     </div>
   );
 }
+
+
+const STOREFRONT_TEMPLATES: {
+  value: StorefrontTemplate;
+  name: string;
+  description: string;
+  mood: string;
+  colors: [string, string, string];
+}[] = [
+  {
+    value: "bistro",
+    name: "Bistro",
+    description: "Warm, inviting layout for food and beverage stores.",
+    mood: "Warm dining",
+    colors: ["#173f32", "#e8b66b", "#f7f0e5"],
+  },
+  {
+    value: "boutique",
+    name: "Boutique",
+    description: "Editorial styling with generous space and refined type.",
+    mood: "Editorial",
+    colors: ["#292421", "#c6a58a", "#f5f0e9"],
+  },
+  {
+    value: "beauty",
+    name: "Beauty",
+    description: "Soft, elegant presentation for beauty and wellness brands.",
+    mood: "Soft elegance",
+    colors: ["#8f6875", "#e8cbd0", "#fff7f5"],
+  },
+  {
+    value: "tech",
+    name: "Tech",
+    description: "Bold, dark and modern product-focused storefront.",
+    mood: "Dark modern",
+    colors: ["#111827", "#38bdf8", "#e5edf5"],
+  },
+  {
+    value: "market",
+    name: "Market",
+    description: "Fresh, bright product grid for everyday shopping.",
+    mood: "Fresh market",
+    colors: ["#315c3b", "#b6cf8e", "#f4f7ed"],
+  },
+  {
+    value: "living",
+    name: "Living",
+    description: "Natural minimal styling for home and lifestyle brands.",
+    mood: "Natural minimal",
+    colors: ["#766b55", "#c9bda5", "#f4f1e9"],
+  },
+];
+
+type StorefrontTemplatePickerProps = {
+  store: {
+    id: string;
+    name: string;
+    slug: string;
+    logo?: string | null;
+    storefront_template?: StorefrontTemplate | null;
+  };
+  onApplied?: (template: StorefrontTemplate) => void | Promise<void>;
+};
+
+function StorefrontTemplatePicker({
+  store,
+  onApplied,
+}: StorefrontTemplatePickerProps) {
+  const initialTemplate = store.storefront_template ?? "bistro";
+  const [savedTemplate, setSavedTemplate] =
+    useState<StorefrontTemplate>(initialTemplate);
+  const [previewTemplate, setPreviewTemplate] =
+    useState<StorefrontTemplate>(initialTemplate);
+  const [products, setProducts] = useState<
+    { name: string; price: number | string; image_url?: string | null }[]
+  >([]);
+  const [loadingProducts, setLoadingProducts] = useState(true);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [templateError, setTemplateError] = useState("");
+  const [templateSuccess, setTemplateSuccess] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadPreviewProducts() {
+      setLoadingProducts(true);
+      const { data, error } = await supabase
+        .from("products")
+        .select("name, price, image_url")
+        .eq("store_id", store.id)
+        .neq("status", "hidden")
+        .order("sort_order", { ascending: true })
+        .limit(3);
+
+      if (!active) return;
+      if (error) {
+        console.warn("Unable to load storefront preview products:", error);
+      }
+      setProducts((data ?? []) as typeof products);
+      setLoadingProducts(false);
+    }
+
+    void loadPreviewProducts();
+    return () => {
+      active = false;
+    };
+  }, [store.id]);
+
+  useEffect(() => {
+    const current = store.storefront_template ?? "bistro";
+    setSavedTemplate(current);
+    setPreviewTemplate(current);
+  }, [store.id, store.storefront_template]);
+
+  const selected = STOREFRONT_TEMPLATES.find(
+    (template) => template.value === previewTemplate
+  ) ?? STOREFRONT_TEMPLATES[0];
+
+  async function applyTemplate() {
+    if (savingTemplate || previewTemplate === savedTemplate) return;
+
+    setSavingTemplate(true);
+    setTemplateError("");
+    setTemplateSuccess("");
+
+    try {
+      const { error } = await supabase
+        .from("stores")
+        .update({ storefront_template: previewTemplate })
+        .eq("id", store.id);
+
+      if (error) throw error;
+
+      setSavedTemplate(previewTemplate);
+      setTemplateSuccess(`${selected.name} template applied successfully.`);
+      await onApplied?.(previewTemplate);
+    } catch (err) {
+      console.error("Apply storefront template error:", err);
+      setTemplateError(
+        err instanceof Error ? err.message : "Unable to apply this template."
+      );
+    } finally {
+      setSavingTemplate(false);
+    }
+  }
+
+  return (
+    <section className="bg-white rounded-2xl border border-stone-200/80 shadow-sm p-5 sm:p-6 space-y-5">
+      <div className="flex items-start gap-3">
+        <div className="w-10 h-10 rounded-xl bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-700 shrink-0">
+          <Sparkles size={18} />
+        </div>
+        <div>
+          <h2 className="font-bold text-stone-900">Storefront Template</h2>
+          <p className="text-xs text-stone-500 mt-1">
+            Choose a visual style for your public store. Every template works
+            with every industry, and you can preview it before applying.
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+        {STOREFRONT_TEMPLATES.map((template) => {
+          const active = previewTemplate === template.value;
+          const applied = savedTemplate === template.value;
+
+          return (
+            <button
+              key={template.value}
+              type="button"
+              onClick={() => {
+                setPreviewTemplate(template.value);
+                setTemplateError("");
+                setTemplateSuccess("");
+              }}
+              aria-pressed={active}
+              className={`text-left rounded-2xl border p-3 transition ${
+                active
+                  ? "border-stone-900 ring-2 ring-stone-900/10 bg-stone-50"
+                  : "border-stone-200 hover:border-stone-400"
+              }`}
+            >
+              <div
+                className="h-20 rounded-xl overflow-hidden p-2 flex flex-col justify-between"
+                style={{ backgroundColor: template.colors[2] }}
+              >
+                <div className="flex items-center justify-between">
+                  <span
+                    className="w-8 h-2 rounded-full"
+                    style={{ backgroundColor: template.colors[0] }}
+                  />
+                  <span
+                    className="w-5 h-5 rounded-full"
+                    style={{ backgroundColor: template.colors[1] }}
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[0, 1, 2].map((item) => (
+                    <span
+                      key={item}
+                      className="h-7 rounded-md"
+                      style={{
+                        backgroundColor:
+                          item === 1 ? template.colors[1] : template.colors[0],
+                        opacity: item === 1 ? 0.65 : 0.2,
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-2 mt-3">
+                <span className="text-sm font-bold text-stone-900">
+                  {template.name}
+                </span>
+                {active && <Check size={15} className="text-emerald-600" />}
+              </div>
+              <p className="text-[11px] text-stone-500 mt-1">
+                {template.mood}
+              </p>
+              {applied && (
+                <span className="inline-block mt-2 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                  Currently applied
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="rounded-2xl border border-stone-200 overflow-hidden">
+        <div
+          className="px-5 py-5 sm:px-7"
+          style={{
+            background: `linear-gradient(135deg, ${selected.colors[0]}, ${selected.colors[1]})`,
+          }}
+        >
+          <div className="flex items-center gap-3">
+            {store.logo ? (
+              <img
+                src={store.logo}
+                alt=""
+                className="w-10 h-10 rounded-xl object-cover bg-white"
+              />
+            ) : (
+              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-white font-bold">
+                {store.name.slice(0, 1).toUpperCase() || "S"}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-[0.2em] text-white/70">
+                Store preview · {selected.name}
+              </p>
+              <h3 className="text-lg font-bold text-white truncate">
+                {store.name || "Your Store"}
+              </h3>
+              <p className="text-xs text-white/75">/{store.slug}</p>
+            </div>
+          </div>
+          <p className="text-white text-xl sm:text-2xl font-bold mt-6">
+            Discover something you love.
+          </p>
+          <p className="text-white/75 text-xs mt-1">
+            A preview of how your storefront can look.
+          </p>
+        </div>
+
+        <div className="p-4 sm:p-5" style={{ backgroundColor: selected.colors[2] }}>
+          <div className="flex items-center justify-between mb-3">
+            <p
+              className="text-sm font-bold"
+              style={{ color: selected.colors[0] }}
+            >
+              Featured products
+            </p>
+            <span className="text-[10px] text-stone-500">PREVIEW</span>
+          </div>
+          {loadingProducts ? (
+            <div className="flex items-center gap-2 text-xs text-stone-500 py-5">
+              <RefreshCw size={14} className="animate-spin" />
+              Loading your products...
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              {(products.length
+                ? products
+                : [
+                    { name: "Featured item", price: 120 },
+                    { name: "Popular choice", price: 180 },
+                    { name: "New arrival", price: 150 },
+                  ]
+              ).map((product, index) => (
+                <div
+                  key={`${product.name}-${index}`}
+                  className="rounded-xl overflow-hidden bg-white shadow-sm"
+                >
+                  {product.image_url ? (
+                    <img
+                      src={product.image_url}
+                      alt={product.name}
+                      className="w-full aspect-square object-cover"
+                    />
+                  ) : (
+                    <div
+                      className="w-full aspect-square"
+                      style={{
+                        backgroundColor: selected.colors[1],
+                        opacity: 0.55,
+                      }}
+                    />
+                  )}
+                  <div className="p-2">
+                    <p className="text-[10px] sm:text-xs font-semibold text-stone-800 line-clamp-1">
+                      {product.name}
+                    </p>
+                    <p className="text-[10px] text-stone-500 mt-1">
+                      ₱{Number(product.price || 0).toLocaleString("en-PH")}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {templateError && (
+        <p className="text-xs text-red-600">{templateError}</p>
+      )}
+      {templateSuccess && (
+        <p className="text-xs text-emerald-700">{templateSuccess}</p>
+      )}
+
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <p className="text-xs text-stone-500">
+          {previewTemplate === savedTemplate
+            ? "Your selected template is already applied."
+            : `${selected.name} is selected for preview. Apply it when you're ready.`}
+        </p>
+        <button
+          type="button"
+          onClick={() => void applyTemplate()}
+          disabled={savingTemplate || previewTemplate === savedTemplate}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-stone-900 px-5 py-3 text-sm font-semibold text-white hover:bg-stone-800 disabled:opacity-40"
+        >
+          {savingTemplate ? (
+            <>
+              <RefreshCw size={15} className="animate-spin" />
+              Applying...
+            </>
+          ) : (
+            <>
+              <Check size={15} />
+              Apply Template
+            </>
+          )}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 
 function StoreSettingsPage() {
   const navigate = useNavigate();
@@ -845,6 +1209,24 @@ function StoreSettingsPage() {
             </div>
           </div>
         </section>
+
+        {/* STOREFRONT TEMPLATE */}
+
+        <StorefrontTemplatePicker
+          store={{
+            id: selectedStore.id,
+            name: form.name || selectedStore.name,
+            slug: form.slug || selectedStore.slug,
+            logo: form.logo || null,
+            storefront_template:
+              (selectedStore as typeof selectedStore & {
+                storefront_template?: StorefrontTemplate | null;
+              }).storefront_template ?? "bistro",
+          }}
+          onApplied={async () => {
+            await refreshStores();
+          }}
+        />
 
         {/* CONTACT */}
 
